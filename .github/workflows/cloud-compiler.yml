@@ -132,14 +132,17 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Set up FFmpeg
-        uses: FedericoCarboni/setup-ffmpeg@v3
-
-      - name: Copy FFmpeg & FFprobe to Root
+      # Same evermeet.cx builds, mirrored on GitHub: evermeet.cx rate limits GitHub's runners (HTTP 429)
+      - name: Download Static FFmpeg & FFprobe
         run: |
-          cp $(which ffmpeg) .
-          cp $(which ffprobe) .
+          base=https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1
+          curl -fsSL --retry 3 -o ffmpeg $base/ffmpeg-darwin-x64
+          curl -fsSL --retry 3 -o ffprobe $base/ffprobe-darwin-x64
+          echo "ebdddc936f61e14049a2d4b549a412b8a40deeff6540e58a9f2a2da9e6b18894  ffmpeg" | shasum -a 256 -c -
+          echo "fa3add0ce901f7241abe0dfc0155d958fc834aca3f8ce61f87cc712ae669c1e0  ffprobe" | shasum -a 256 -c -
           chmod +x ffmpeg ffprobe
+          ./ffmpeg -version
+          ./ffprobe -version
 
       - name: Install Python Dependencies
         run: python -m pip install --upgrade pip pyinstaller "yt-dlp[default,deno]" psutil Pillow requests mutagen
