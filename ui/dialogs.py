@@ -385,11 +385,11 @@ class PlaylistManagerDialog(tk.Toplevel):
         self.load_songs()
         self.song_listbox.selection_set([i + 1 for i in sel if i < len(lines) - 1])
 
-def show_about_dialog(parent, current_browser, is_dark_mode, on_theme_change, on_browser_change, on_show_troubleshooter, on_show_logs=None):
+def show_about_dialog(parent, current_browser, is_dark_mode, on_theme_change, on_browser_change, on_show_troubleshooter, on_show_logs=None, on_check_updates=None):
     """Displays the About & Preferences modal dialog with direct access to Logs and Troubleshooter."""
     about = tk.Toplevel(parent)
     about.title("Preferences & About")
-    about.geometry("340x600")
+    about.geometry("340x640")
     about.configure(bg=Theme.SURFACE)
     about.resizable(False, False)
     about.transient(parent)
@@ -419,6 +419,14 @@ def show_about_dialog(parent, current_browser, is_dark_mode, on_theme_change, on
 
     create_flat_btn(inner, "Connection Troubleshooter", icon_name="settings", bg=Theme.SURFACE2, fg=Theme.TEXT,
                     hover_bg=Theme.BORDER, command=on_show_troubleshooter, font=("Segoe UI", 9)).pack(fill="x", pady=3)
+
+    if on_check_updates:
+        def _check_updates():
+            about.destroy()  # The result appears in the main window
+            on_check_updates()
+
+        create_flat_btn(inner, "Check for Updates", icon_name="sync", bg=Theme.SURFACE2, fg=Theme.TEXT,
+                        hover_bg=Theme.BORDER, command=_check_updates, font=("Segoe UI", 9)).pack(fill="x", pady=3)
 
     tk.Frame(inner, bg=Theme.BORDER, height=1).pack(fill="x", pady=10)
 

@@ -29,6 +29,7 @@ from ui.dialogs import (
     show_server_started_dialog
 )
 from ui.local_manager import LocalMediaManagerPanel
+from ui.update_bar import UpdateBar
 from core.config import (
     APP_VERSION,
     load_preferences,
@@ -54,6 +55,7 @@ from core.transcoder import (
     extract_video_frame,
     cleanup_temp_files
 )
+from core.updater import start_new_version
 from core.web_server import PSPWebServer
 import yt_dlp
 
@@ -110,6 +112,13 @@ class PSPMediaSuite:
         ok, err = save_preferences(self.selected_browser, self.is_dark_mode)
         if not ok:
             self.write_log(f"Failed to save settings: {err}")
+
+    def _restart_app(self):
+        """Hands over to the version that was just installed."""
+        if self.web_server.is_running():
+            self.web_server.stop()
+        start_new_version()
+        self.root.destroy()
 
     def _build_ui(self):
         style = ttk.Style()
@@ -178,6 +187,10 @@ class PSPMediaSuite:
 
         self.accent_line = tk.Frame(self.root, bg=Theme.ACCENT, height=2)
         self.accent_line.pack(fill="x")
+
+        # Hidden until a new version is found
+        self.update_bar = UpdateBar(self.root, after_widget=self.accent_line, on_log=self.write_log,
+                                    is_busy=lambda: self.is_processing, on_restart=self._restart_app)
 
         # ── Main Tabs Row (Music & Video only - Google Material icons) ──
         tab_row = tk.Frame(self.root, bg=Theme.BG)
@@ -1362,5 +1375,6 @@ class PSPMediaSuite:
             on_theme_change=_theme_cb,
             on_browser_change=_browser_cb,
             on_show_troubleshooter=lambda: show_troubleshooter_dialog(self.root),
-            on_show_logs=self.show_activity_log_window
+            on_show_logs=self.show_activity_log_window,
+            on_check_updates=lambda: self.update_bar.check(manual=True)
         )

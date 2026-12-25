@@ -1,0 +1,56 @@
+name: Monthly Update
+
+# Releases whatever is on main with the latest yt-dlp, as the next patch version (v1.9.0 -> v1.9.1)
+on:
+  schedule:
+    - cron: '23 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: monthly-update
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Bump Version and Tag
+        id: bump
+        run: |
+          current=$(sed -n 's/^APP_VERSION = "v\(.*\)"$/\1/p' core/config.py)
+          [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected APP_VERSION: $current"; exit 1; }
+          base=${current%.*}
+          patch=${current##*.}
+          while :; do
+            patch=$((patch + 1))
+            next="$base.$patch"
+            git rev-parse -q --verify "refs/tags/v$next" >/dev/null || break
+          done
+
+          sed -i "s/^APP_VERSION = .*/APP_VERSION = \"v$next\"/" core/config.py
+          sed -i "s/^\*\*PSP Media Suite .*\*\*$/**PSP Media Suite $next**/" README.md
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Monthly update: v$next"
+          git tag "v$next"
+          git push --atomic origin main "v$next"
+          echo "tag=v$next" >> "$GITHUB_OUTPUT"
+
+      # A tag pushed by a workflow doesn't start other workflows, so start the build directly
+      - name: Build and Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          ytdlp=$(curl -fsSL --retry 3 https://pypi.org/pypi/yt-dlp/json | jq -r .info.version || true)
+          gh workflow run cloud-compiler.yml --ref "$TAG" \
+            -f notes="Automatic monthly update with the latest yt-dlp${ytdlp:+ ($ytdlp)}, to keep YouTube downloads working."

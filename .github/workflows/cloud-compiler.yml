@@ -2,6 +2,10 @@ name: Cloud Compiler
 
 on:
   workflow_dispatch:
+    inputs:
+      notes:
+        description: Release notes (only used when run on a version tag)
+        required: false
   push:
     branches:
       - main
@@ -26,6 +30,14 @@ jobs:
 
       - name: Check for Fatal Syntax Errors
         run: flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+
+      # The updater compares these two: if they differ, users are offered the same update forever
+      - name: Check Tag Matches APP_VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          app=$(python -c "from core.config import APP_VERSION; print(APP_VERSION)")
+          tag=${GITHUB_REF_NAME%%-*}
+          [ "$app" = "$tag" ] || { echo "::error::Tag is $tag but APP_VERSION in core/config.py is $app"; exit 1; }
 
   # 2. WINDOWS BUILD
   build-windows:
@@ -60,6 +72,13 @@ jobs:
         run: |
           pyinstaller --noconsole --onefile --clean --name "PSP-Media-Suite-Win" --icon="icon.ico" --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." --add-binary "deno.exe;." --add-data "Icon.png;." --hidden-import PIL._tkinter_finder app.py
 
+      - name: Self-Test Packaged App
+        shell: bash
+        run: ./dist/PSP-Media-Suite-Win.exe --self-test
+
+      - name: Check Updater Can Install This Build
+        run: python tests/check_install.py dist/PSP-Media-Suite-Win.exe dist/PSP-Media-Suite-Win.exe
+
       - name: Upload Windows Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -82,7 +101,7 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-tk zip wget xz-utils
+          sudo apt-get install -y python3-tk zip wget xz-utils xvfb
 
       - name: Download Static FFmpeg & FFprobe
         run: |
@@ -103,6 +122,10 @@ jobs:
         run: |
           pyinstaller --noconsole --onefile --clean --name "app" --add-binary "ffmpeg:." --add-binary "ffprobe:." --add-binary "deno:." --add-data "Icon.png:." --hidden-import PIL._tkinter_finder app.py
 
+      - name: Self-Test Packaged App
+        shell: bash
+        run: ./dist/app --self-test
+
       - name: Package Linux ZIP
         run: |
           mkdir linux_package
@@ -112,6 +135,9 @@ jobs:
           cp Installation_instructions.txt linux_package/ || true
           cd linux_package
           zip -r ../PSP-Media-Suite-Linux.zip .
+
+      - name: Check Updater Can Install This Build
+        run: xvfb-run -a python tests/check_install.py PSP-Media-Suite-Linux.zip dist/app
 
       - name: Upload Linux Artifact
         uses: actions/upload-artifact@v4
@@ -155,6 +181,10 @@ jobs:
         run: |
           pyinstaller --noconsole --onefile --clean --name "PSP-Media-Suite-Mac" --add-binary "ffmpeg:." --add-binary "ffprobe:." --add-binary "deno:." --add-data "Icon.png:." --hidden-import PIL._tkinter_finder app.py
 
+      - name: Self-Test Packaged App
+        shell: bash
+        run: ./dist/PSP-Media-Suite-Mac.app/Contents/MacOS/PSP-Media-Suite-Mac --self-test
+
       - name: Package Mac ZIP
         run: |
           mkdir mac_package
@@ -162,6 +192,9 @@ jobs:
           cp Installation_instructions.txt mac_package/ || true
           cd mac_package
           zip -r ../PSP-Media-Suite-Mac.zip .
+
+      - name: Check Updater Can Install This Build
+        run: python tests/check_install.py PSP-Media-Suite-Mac.zip dist/PSP-Media-Suite-Mac.app
 
       - name: Upload Mac Artifact
         uses: actions/upload-artifact@v4
@@ -188,6 +221,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body: ${{ inputs.notes }}
           # Tags with a suffix (e.g. v1.8.3-beta.1) are published as prereleases, never as Latest
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}
