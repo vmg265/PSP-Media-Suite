@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 import requests
@@ -169,11 +170,14 @@ def start_new_version():
 def remove_old_version():
     """Deletes the previous version left behind by an update on Windows."""
     target = get_install_path()
-    if target:
+    if not target:
+        return
+    for _ in range(15):
         try:
             _remove(target + ".old")
+            return
         except OSError:
-            pass
+            time.sleep(1)  # Windows keeps the file locked for a moment after the old version closes
 
 def self_test():
     """Checks that the app and its bundled tools run. Returns a process exit code."""
