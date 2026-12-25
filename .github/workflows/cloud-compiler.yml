@@ -185,6 +185,9 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          # Tags with a suffix (e.g. v1.8.3-beta.1) are published as prereleases, never as Latest
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           files: |
             artifacts/PSP-Media-Suite-Windows/PSP-Media-Suite-Win.exe
             artifacts/PSP-Media-Suite-Linux/PSP-Media-Suite-Linux.zip
