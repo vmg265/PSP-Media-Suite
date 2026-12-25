@@ -8,7 +8,7 @@ Telegram Support Group: https://t.me/psp_mediasuite
 <br>
 <br>
 
-**PSP Media Suite 1.8.1**
+**PSP Media Suite 1.8.3**
 <img width="1920" height="1080" alt="Screenshot 2026-10-17 12 44 02 PM" src="https://github.com/user-attachments/assets/1da776a8-8b67-4b6f-b8a3-83a81431f257" />
 
 
@@ -48,6 +48,7 @@ v1.6 PSP-MS onwards added creating a new , and managing items inside a, playlist
 11. v1.6 bring management of playlists, music and video files that are already stored on the psp along with a UI redesign
 12. v1.7 brings web download feature. you can directly download mp3 and videos onto the psp's storage with a local web server running on the psp ms app on your pc
 13. v1.8 / v1.8.1 introduces modular core & UI architecture, video playlist synchronization, PSP Go dual-storage detection (Internal 16GB + M2 slot), custom storage folder picker, frosted header wave aesthetics, and macOS build support.
+14. v1.8.3 fixes the HTTP 403 errors when downloading from YouTube.
 
 **HOW TO USE?**
 - Open the PSP-MS (exe for windows, app package on Linux)
@@ -73,9 +74,11 @@ git clone https://github.com/vmg265/PSP-Media-Suite.git
 cd PSP-Media-Suite
 2. Download FFmpeg for Windows here: https://www.gyan.dev/ffmpeg/builds/. Extract both ffmpeg.exe and ffprobe.exe and place them in the root of your project folder (PSP-Media-Suite).
 3. Install dependencies (Ensure Python 3.10+ is installed):
-pip install pyinstaller yt-dlp psutil Pillow requests mutagen
+pip install pyinstaller "yt-dlp[default,deno]" psutil Pillow requests mutagen
+   Then copy the bundled Deno runtime (needed for YouTube downloads) into the project folder:
+python -c "import deno, shutil; shutil.copy(deno.find_deno_bin(), '.')"
 4. Compile the executable:
-python -m PyInstaller --onefile --windowed --icon=icon.ico --name "PSP-Media-Suite-Win" --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." --add-data "Icon.png;." --hidden-import PIL._tkinter_finder app.py
+python -m PyInstaller --onefile --windowed --icon=icon.ico --name "PSP-Media-Suite-Win" --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." --add-binary "deno.exe;." --add-data "Icon.png;." --hidden-import PIL._tkinter_finder app.py
 5. After the compilation is done, your .exe will be available in the dist/ folder!
 
 LINUX:
@@ -87,9 +90,11 @@ sudo apt install ffmpeg
 cp $(which ffmpeg) .
 cp $(which ffprobe) .
 3. Install dependencies:
-pip3 install pyinstaller yt-dlp psutil Pillow requests mutagen
+pip3 install pyinstaller "yt-dlp[default,deno]" psutil Pillow requests mutagen
+   Then copy the bundled Deno runtime (needed for YouTube downloads) into the project folder:
+python3 -c "import deno, shutil; shutil.copy(deno.find_deno_bin(), '.')"
 4. Compile the executable:
-python3 -m PyInstaller --onefile --windowed --name "app" --add-binary "ffmpeg:." --add-binary "ffprobe:." --add-data "Icon.png:." --hidden-import PIL._tkinter_finder app.py
+python3 -m PyInstaller --onefile --windowed --name "app" --add-binary "ffmpeg:." --add-binary "ffprobe:." --add-binary "deno:." --add-data "Icon.png:." --hidden-import PIL._tkinter_finder app.py
 5. After compilation, the app will be available in the dist/ folder. To make it available to your desktop, run:
 cp dist/app . 
 bash install.sh

@@ -3,17 +3,23 @@ import requests
 from io import BytesIO
 from PIL import Image
 import yt_dlp
+from core.config import get_resource_path
+
+def get_js_runtimes():
+    """Points yt-dlp at the bundled Deno binary, falling back to one on the system PATH."""
+    deno = get_resource_path("deno.exe" if os.name == 'nt' else "deno")
+    return {'deno': {'path': deno} if os.path.isfile(deno) else {}}
 
 def get_ydl_opts(browser=None, quiet=True, extract_flat=True, **extra_opts):
-    """Constructs standard yt-dlp options dictionary with optional browser cookies and anti-403 player client configuration."""
+    """Constructs standard yt-dlp options dictionary with optional browser cookies.
+
+    The YouTube player client is deliberately not set: YouTube regularly starts
+    rejecting individual clients with HTTP 403, and yt-dlp updates its defaults to match.
+    """
     opts = {
         'quiet': quiet,
         'extract_flat': extract_flat,
-        'extractor_args': {
-            'youtube': {
-                'player_client': ['android', 'web']
-            }
-        },
+        'js_runtimes': get_js_runtimes(),
         'retries': 5,
         'fragment_retries': 5,
         'skip_unavailable_fragments': True,
@@ -23,13 +29,6 @@ def get_ydl_opts(browser=None, quiet=True, extract_flat=True, **extra_opts):
             opts['cookiesfrombrowser'] = (browser.lower(),)
         except Exception:
             pass
-
-    if 'extractor_args' in extra_opts:
-        custom_args = extra_opts.pop('extractor_args')
-        if isinstance(custom_args, dict) and 'youtube' in custom_args:
-            opts['extractor_args']['youtube'].update(custom_args['youtube'])
-        elif isinstance(custom_args, dict):
-            opts['extractor_args'].update(custom_args)
 
     opts.update(extra_opts)
     return opts

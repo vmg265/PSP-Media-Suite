@@ -18,6 +18,8 @@ ffmpeg
 ffprobe
 ffmpeg.exe
 ffprobe.exe
+deno
+deno.exe
 
 # Temporary conversion artifacts
 temp.*
