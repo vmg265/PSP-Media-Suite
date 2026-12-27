@@ -271,11 +271,10 @@ def paint_wave(painter, w, h, phase=0.6, level=0.62, strength=1.0):
 
 
 class Backdrop(QWidget):
-    """Paints the window's background: the wave everywhere, or only behind the top bar."""
+    """The window's background: one still wave behind everything."""
 
-    def __init__(self, header):
+    def __init__(self):
         super().__init__()
-        self._header = header
         self._picture = None
         theme.changed.connect(self._repaint)
 
@@ -290,13 +289,10 @@ class Backdrop(QWidget):
     def paintEvent(self, event):
         if self._picture is None:  # drawn once per size, so scrolling over it stays cheap
             ratio = self.devicePixelRatioF()
-            everywhere = theme.name == "wave"
             self._picture = QPixmap(self.size() * ratio)
             self._picture.setDevicePixelRatio(ratio)
-            self._picture.fill(QColor(theme.bg))
             p = QPainter(self._picture)
-            paint_wave(p, self.width(), self.height() if everywhere else self._header,
-                       level=0.6 if everywhere else 0.5, strength=0.8 if everywhere else 1.0)
+            paint_wave(p, self.width(), self.height(), level=0.6, strength=0.8)
             p.end()
         QPainter(self).drawPixmap(0, 0, self._picture)
 

@@ -49,7 +49,7 @@ class MainWindow(QMainWindow):
         self.resize(1320, 820)
         self.setAcceptDrops(True)
 
-        root = Backdrop(HEADER_HEIGHT)
+        root = Backdrop()
         self.setCentralWidget(root)
         col = QVBoxLayout(root)
         col.setContentsMargins(0, 0, 0, 0)

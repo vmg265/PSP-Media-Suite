@@ -9,8 +9,8 @@ from core.config import APP_VERSION
 from core.transcoder import VIDEO_FITS, VIDEO_QUALITIES
 from ui.pages.base import Page
 from ui.state import run_async
-from ui.theme import COLOURS, THEMES, theme, wave_colors
-from ui.widgets import Button, Card, Dialog, Segments, label
+from ui.theme import COLOURS, theme, wave_colors
+from ui.widgets import Button, Card, Dialog, label
 
 REPO = "https://github.com/vmg265/PSP-Media-Suite"
 NOTES_URL = "https://raw.githubusercontent.com/vmg265/PSP-Media-Suite/main/troubleshooter_box.txt"
@@ -50,21 +50,18 @@ class SettingsPage(Page):
         col = self.scrolling_column()
 
         look = self._card(col, "Appearance")
-        shell = Segments(list(THEMES.items()), s.theme)
-        shell.picked.connect(lambda k: state.set_theme(name=k))
-        self._row(look, "Theme", shell)
         swatches = QHBoxLayout()
         swatches.setSpacing(0)
         self.swatches = QButtonGroup(self)
         for key in COLOURS:
             b = Swatch(key)
-            b.setChecked(s.accent == key)
+            b.setChecked(s.wave_colour == key)
             b.clicked.connect(lambda _=False, k=key: self._pick_accent(k))
             self.swatches.addButton(b)
             swatches.addWidget(b)
         self._row(look, "Wave colour", swatches)
         self.month = QCheckBox("Change with the month, like the PSP")
-        self.month.setChecked(s.accent == "month")
+        self.month.setChecked(s.wave_colour == "month")
         self.month.toggled.connect(self._month_toggled)
         look.addWidget(self.month)
 
@@ -132,7 +129,7 @@ class SettingsPage(Page):
         self.month.blockSignals(True)
         self.month.setChecked(False)
         self.month.blockSignals(False)
-        self.state.set_theme(accent=key)
+        self.state.set_wave_colour(key)
 
     def _month_toggled(self, on):
         self.swatches.setExclusive(not on)
@@ -141,7 +138,7 @@ class SettingsPage(Page):
                 b.setChecked(False)
         else:
             self.swatches.buttons()[list(COLOURS).index("blue")].setChecked(True)
-        self.state.set_theme(accent="month" if on else "blue")
+        self.state.set_wave_colour("month" if on else "blue")
 
     @staticmethod
     def _open(url):

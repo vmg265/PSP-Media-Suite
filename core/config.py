@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field, fields
 APP_NAME = "PSP Media Suite"
 APP_VERSION = "v2.0.0-alpha.1"
 
-# Same file v1 used, so existing cookie and theme choices carry over.
+# Same file v1 used, so the browser chosen for cookies carries over.
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".psp_media_suite_prefs.json")
 STATE_DIR = os.path.join(os.path.expanduser("~"), ".psp_media_suite")
 QUEUE_PATH = os.path.join(STATE_DIR, "queue.json")
@@ -36,8 +36,7 @@ def get_local_ip():
 @dataclass
 class Settings:
     browser: str = "None"            # browser to borrow YouTube cookies from
-    theme: str = "wave"              # wave | white | black
-    accent: str = "month"            # a key of ui.theme.COLOURS, or "month"
+    wave_colour: str = "month"       # a key of ui.theme.COLOURS, or "month"
     video_quality: str = "standard"  # a key of core.transcoder.VIDEO_QUALITIES
     video_fit: str = "fit"           # fit | fill | stretch
     audio_bitrate: int = 192
@@ -60,8 +59,6 @@ class Settings:
             return settings
         if not isinstance(data, dict):
             return settings
-        if data.get("dark_mode") is False:  # someone who chose the light theme in v1
-            settings.theme = "white"
         for f in fields(cls):
             # Ignore values of the wrong type rather than failing to start.
             if f.name in data and type(data[f.name]) is type(getattr(settings, f.name)):

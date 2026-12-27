@@ -161,7 +161,7 @@ class MediaDelegate(QStyledItemDelegate):
             color = theme.accent if selected else theme.focus if focused else theme.muted
             painter.setPen(QPen(QColor(color), 4 if selected else 2))
             painter.drawRoundedRect(QRectF(picture).adjusted(-4, -4, 4, 4), 8, 8)
-            if selected and focused:  # yellow alone is too faint on white
+            if selected and focused:
                 painter.setPen(QPen(QColor(theme.focus), 1.2))
                 painter.drawRoundedRect(QRectF(picture).adjusted(-6.5, -6.5, 6.5, 6.5), 10, 10)
         line = QRect(inner.left(), picture.bottom() + 10, inner.width(), 21)

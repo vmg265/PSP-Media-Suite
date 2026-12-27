@@ -77,7 +77,7 @@ class AppState(QObject):
     def __init__(self, settings=None, queue_path=None):
         super().__init__()
         self.settings = settings or Settings.load()
-        theme.apply(self.settings.theme, self.settings.accent, notify=False)
+        theme.apply(self.settings.wave_colour, notify=False)
         self.log_lines = []
         self.devices = []
         self.device = None
@@ -110,13 +110,10 @@ class AppState(QObject):
         except OSError as e:
             self.toast.emit(f"Could not save your settings: {e}", "bad")
 
-    def set_theme(self, name=None, accent=None):
-        if name is not None:
-            self.settings.theme = name
-        if accent is not None:
-            self.settings.accent = accent
+    def set_wave_colour(self, colour):
+        self.settings.wave_colour = colour
         self.save_settings()
-        theme.apply(self.settings.theme, self.settings.accent)
+        theme.apply(colour)
 
     def log(self, message):
         self.logged.emit(message)

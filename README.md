@@ -13,10 +13,10 @@ Telegram Support Group: https://t.me/psp_mediasuite
 The desktop app has a new interface and a new transfer engine. An Android app with the same features is next.
 
 ![Music library](Screenshot/v2-music.png)
-![Syncing, Ceramic White theme](Screenshot/v2-sync-white.png)
+![Syncing, in another month's colour](Screenshot/v2-sync.png)
 
 **New in v2**
-- A look taken from the PSP itself: its row of icons along the top, over the menu's wave in the colour the console wears each month. Themes: Wave, Ceramic White and Piano Black.
+- A look taken from the PSP itself: its row of icons along the top, over the menu's wave in the colour the console wears each month, or one you pick.
 - Your PSP, its free space and an eject button are always in view at the bottom, next to the queue. Music, videos, photos and playlists each have their own page, as a wall of covers or as a list, with search and sorting.
 - Drop files or whole folders anywhere on the window. Music, videos and photos are recognised and converted for you.
 - The queue shows real progress for each item, can be stopped, retries what failed, and is still there after a restart. Several items are prepared at once.

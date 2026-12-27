@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 from core import downloader, media_manager  # noqa: E402
 from core.config import Settings  # noqa: E402
 from ui import widgets  # noqa: E402
-from ui.theme import COLOURS, THEMES, contrast, theme, wave_colors  # noqa: E402
+from ui.theme import COLOURS, contrast, theme, wave_colors  # noqa: E402
 from ui.pages import library as library_page, playlists as playlists_page  # noqa: E402
 
 
@@ -177,9 +177,9 @@ def test_unplugging_clears_the_library(window):
     assert not window.pages["backup"].save_button.isEnabled()
 
 
-def test_every_page_in_both_themes_and_narrow(window):
-    for name in THEMES:
-        window.state.set_theme(name=name, accent="month")
+def test_every_page_recoloured_and_narrow(window):
+    for colour in ("month", "yellow"):
+        window.state.set_wave_colour(colour)
         for key in window.pages:
             window.go(key)
             assert not window.grab().isNull()
@@ -244,11 +244,10 @@ def test_every_wave_colour_keeps_white_text_readable():
     for key in COLOURS:
         for shade in wave_colors(key):
             assert contrast(shade, "#ffffff") >= 4.5, key
-    for name in THEMES:
-        theme.apply(name, "yellow", notify=False)
+        theme.apply(key, notify=False)
         for ground in ("bg", "surface", "raised"):
             for ink in ("text", "muted"):
-                assert contrast(getattr(theme, ground), getattr(theme, ink)) >= 4.5, (name, ground, ink)
+                assert contrast(getattr(theme, ground), getattr(theme, ink)) >= 4.5, (key, ground, ink)
 
 
 def test_crop_covers_the_frame_and_keeps_the_ratio(qt):

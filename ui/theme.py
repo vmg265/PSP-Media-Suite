@@ -1,8 +1,7 @@
 """Colours, fonts and the style sheet.
 
 The background is the PSP menu's wave, in the colour the console wears each
-month. Yellow marks whatever is active or comes next. Three themes decide how
-much of the wave shows: everywhere, or only behind the bar at the top.
+month. Yellow marks whatever is active or comes next.
 """
 
 import datetime
@@ -17,8 +16,6 @@ from ui import icons
 
 KEY = "#ffcb05"
 INK = "#14120b"
-
-THEMES = {"wave": "Wave", "white": "Ceramic White", "black": "Piano Black"}
 
 # January to December, as on the console: (name, hue, saturation)
 COLOURS = {
@@ -88,9 +85,8 @@ class _Theme(QObject):
 
     def __init__(self):
         super().__init__()
-        self.name = "wave"
         self.colors = {}
-        self.apply("wave", "month", notify=False)
+        self.apply("month", notify=False)
 
     def __getattr__(self, name):
         try:
@@ -98,28 +94,20 @@ class _Theme(QObject):
         except KeyError:
             raise AttributeError(name) from None
 
-    def apply(self, name, colour, notify=True):
+    def apply(self, colour, notify=True):
+        """Wear one of COLOURS; anything else means the colour of the month."""
         if colour not in COLOURS:
             colour = list(COLOURS)[datetime.date.today().month - 1]
-        self.name = name if name in THEMES else "wave"
-        bright, middle, deep = wave_colors(colour)
-        self.wave = (bright, middle, deep)
-        c = {"accent": KEY, "accent_hover": "#ffd943", "on_accent": INK, "white": "#ffffff"}
-        if self.name == "wave":
-            def lift(amount):
-                return mix(middle, "#ffffff", amount)
-            c |= {"bg": middle, "surface": lift(0.09), "raised": lift(0.13), "hover": lift(0.2), "line": lift(0.2),
-                  "text": "#ffffff", "muted": lift(0.84), "good": "#c3f7cf", "warn": "#ffe19a", "bad": "#ffcabf",
-                  "accent_soft": lift(0.24), "strong_accent": KEY, "focus": "#ffffff",
-                  "dock": mix(deep, "#000000", 0.25), "dock_line": mix(deep, "#ffffff", 0.2)}
-        elif self.name == "white":
-            c |= {"bg": "#ffffff", "surface": "#ffffff", "raised": "#f2f1ec", "hover": "#e7e5dc", "line": "#dfddd3",
-                  "text": INK, "muted": "#625f54", "good": "#1a7440", "warn": "#8a5200", "bad": "#b8291c",
-                  "accent_soft": "#fff0b3", "strong_accent": middle, "focus": INK, "dock": INK, "dock_line": "#3a372b"}
-        else:
-            c |= {"bg": "#131210", "surface": "#1d1b17", "raised": "#2a2822", "hover": "#38352d", "line": "#312e27",
-                  "text": "#f8f6ef", "muted": "#aca798", "good": "#86dba0", "warn": "#ffb45c", "bad": "#ff9183",
-                  "accent_soft": "#3d350f", "strong_accent": KEY, "focus": KEY, "dock": "#0a0907", "dock_line": "#312e27"}
+        self.wave = bright, middle, deep = wave_colors(colour)
+
+        def lift(amount):
+            return mix(middle, "#ffffff", amount)
+        c = {
+            "bg": middle, "surface": lift(0.09), "raised": lift(0.13), "hover": lift(0.2), "line": lift(0.2),
+            "text": "#ffffff", "muted": lift(0.84), "good": "#c3f7cf", "warn": "#ffe19a", "bad": "#ffcabf",
+            "accent": KEY, "accent_hover": "#ffd943", "accent_soft": lift(0.24), "on_accent": INK, "focus": "#ffffff",
+            "dock": mix(deep, "#000000", 0.25),
+        }
         c["dock_muted"] = mix(c["dock"], "#ffffff", 0.7)
         c["dock_raised"] = mix(c["dock"], "#ffffff", 0.14)
         self.colors = c
@@ -181,7 +169,6 @@ QDialog {{ background: {c['bg']}; }}
 #dock QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-size: 18px; border-radius: 28px; padding: 0 24px; }}
 #dock QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
 #dock QPushButton#primary:disabled {{ background: {c['dock_raised']}; color: {c['dock_muted']}; }}
-#dock QProgressBar::chunk {{ background: {c['accent']}; }}
 #dock QProgressBar {{ background: {mix(c['dock'], '#ffffff', 0.22)}; }}
 QPushButton#cross {{ background: transparent; border: 2px solid transparent; border-radius: 12px; color: rgba(255,255,255,0.8);
     font-size: 13px; font-weight: 500; padding: 0; }}
@@ -198,7 +185,7 @@ QPushButton#cross:focus {{ border-color: rgba(255,255,255,0.75); }}
 #small {{ color: {c['muted']}; font-size: 13px; }}
 #good {{ color: {c['good']}; font-size: 13px; font-weight: 600; }}
 #bad {{ color: {c['bad']}; font-size: 13px; }}
-#address {{ font-family: "Barlow Condensed"; font-size: 46px; font-weight: 700; color: {c['strong_accent']}; }}
+#address {{ font-family: "Barlow Condensed"; font-size: 46px; font-weight: 700; color: {c['accent']}; }}
 QToolTip {{ background: {c['raised']}; color: {c['text']}; border: 1px solid {c['line']}; padding: 5px 8px; }}
 
 QPushButton {{ background: {c['raised']}; border: 2px solid transparent; border-radius: 10px; padding: 8px 14px; font-weight: 600; }}
@@ -243,9 +230,9 @@ QCheckBox::indicator:checked, QListView::indicator:checked {{ background: {c['ac
 QCheckBox::indicator:focus {{ border-color: {c['text']}; }}
 
 QProgressBar {{ background: {c['raised']}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
-QProgressBar::chunk {{ background: {c['accent'] if theme.name != 'white' else c['strong_accent']}; border-radius: 3px; }}
+QProgressBar::chunk {{ background: {c['accent']}; border-radius: 3px; }}
 QSlider::groove:horizontal {{ background: {c['raised']}; height: 4px; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {c['strong_accent']}; width: 16px; margin: -6px 0; border-radius: 8px; }}
+QSlider::handle:horizontal {{ background: {c['accent']}; width: 16px; margin: -6px 0; border-radius: 8px; }}
 
 QListView, QPlainTextEdit, QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 QListView#plain::item {{ padding: 9px 10px; border-radius: 7px; }}

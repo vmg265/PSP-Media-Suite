@@ -110,9 +110,9 @@ def test_backup_then_restore_copies_only_what_is_missing(library, tmp_path):
 def test_settings_round_trip_and_read_v1_file(tmp_path):
     path = str(tmp_path / "prefs.json")
     with open(path, "w") as f:
-        f.write('{"browser": "Firefox", "dark_mode": false, "parallel_jobs": "many"}')
+        f.write('{"browser": "Firefox", "parallel_jobs": "many"}')
     s = Settings.load(path)
-    assert (s.browser, s.theme, s.parallel_jobs) == ("Firefox", "white", 2)
+    assert (s.browser, s.parallel_jobs) == ("Firefox", 2)
     s.remember_search("abba")
     s.remember_search("ABBA")
     s.save(path)
