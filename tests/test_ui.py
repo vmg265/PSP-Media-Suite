@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 from core import downloader, media_manager  # noqa: E402
 from core.config import Settings  # noqa: E402
 from ui import widgets  # noqa: E402
+from ui.theme import COLOURS, THEMES, contrast, theme, wave_colors  # noqa: E402
 from ui.pages import library as library_page, playlists as playlists_page  # noqa: E402
 
 
@@ -80,12 +81,12 @@ def test_drop_sync_and_see_it_in_the_library(window, samples, drive):
     window.dropEvent(QDropEvent(QPointF(9, 9), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
                                 Qt.KeyboardModifier.NoModifier, QEvent.Type.Drop))
     wait(lambda: len(state.engine.items) == 4)
-    assert window.transfers.heading.text() == "Queue (4)"
-    window.transfers.sync.click()
-    assert window.transfers.sync.text() == "Stop"
+    assert window.dock.all.text() == "Queue (4)"
+    window.dock.sync.click()
+    assert window.dock.sync.text() == "Stop"
     wait(lambda: not state.engine.running and len(state.library["audio"]) == 5, 60)
     assert all(i.finished for i in state.engine.items)
-    assert window.transfers.summary.text() == "Everything is on your PSP"
+    assert window.dock.all.text() == "Queue (0)" and not window.dock.sync.isEnabled()
     assert (drive / "VIDEO" / "square60.mp4").exists() and (drive / "PICTURE" / "tall.jpg").exists()
     assert "5 songs" in window.pages["audio"].total.text()
 
@@ -172,13 +173,13 @@ def test_unplugging_clears_the_library(window):
     window.state.poll_devices()
     wait(lambda: window.state.device is None)
     assert window.pages["audio"].empty.title.text() == "Connect your PSP"
-    assert not window.transfers.sync.isEnabled()
+    assert not window.dock.sync.isEnabled()
     assert not window.pages["backup"].save_button.isEnabled()
 
 
 def test_every_page_in_both_themes_and_narrow(window):
-    for dark in (True, False):
-        window.state.set_theme(dark=dark, accent="month")
+    for name in THEMES:
+        window.state.set_theme(name=name, accent="month")
         for key in window.pages:
             window.go(key)
             assert not window.grab().isNull()
@@ -189,9 +190,65 @@ def test_every_page_in_both_themes_and_narrow(window):
     QApplication.processEvents()
     controls = [w for w in (page.find, page.sort, page.layout_button) if w.isVisible()]
     assert all(a.geometry().right() < b.geometry().left() for a, b in zip(controls, controls[1:]))
-    assert not window.transfers.isVisible()
-    window._toggle_panel()
-    assert window.transfers.isVisible()
+    assert window.crossbar.items["settings"].geometry().right() <= window.width()
+
+
+def test_queue_panel_opens_and_closes(window, samples):
+    window.state.queue_files([str(samples / "ready.mp3")])
+    wait(lambda: window.state.engine.items)
+    assert not window.queue.isVisible()
+    window.dock.all.click()
+    assert window.queue.isVisible() and len(window.queue._rows) == 1
+    window.state.engine.clear()
+    wait(lambda: not window.queue.isVisible())
+
+
+def test_sync_button_fits_everything_it_says(window):
+    window.resize(900, 620)
+    for text in ("Sync 100", "Try again", "Stopping…", "Stop"):
+        window.dock.sync.setText(text)
+        QApplication.processEvents()
+        assert window.dock.sync.sizeHint().width() <= window.dock.sync.width(), text
+
+
+def test_seven_clicks_unlock_developer_mode(window):
+    logo, tab = window.crossbar.logo, window.crossbar.items["developer"]
+    for _ in range(6):
+        logo.click()
+    assert not window.state.settings.developer and "1 more click" in window.toast._text.text()
+    logo.click()
+    assert window.state.settings.developer and tab.isVisible()
+    assert window.stack.currentWidget() is window.pages["developer"]
+    window.state.set_developer(False)
+    assert not tab.isVisible() and window.stack.currentWidget() is window.pages["settings"]
+
+
+def test_demo_psp_can_be_pulled_out_during_a_sync(window, tmp_path, monkeypatch):
+    from core import demo as module
+    monkeypatch.setattr(module.demo, "root", str(tmp_path / "demo"))
+    state = window.state
+    window.pages["developer"]._pick("psp3000")
+    wait(lambda: state.device and state.device.demo and len(state.library["audio"]) == 15, 40)
+    assert state.device.name == "PSP-3000"
+    state.queue_files([p for p in module.demo.sample_files() if p.endswith((".flac", ".mp4"))])
+    wait(lambda: len(state.engine.items) == 3)
+    state.sync()
+    wait(lambda: any(i.stage == "Converting" for i in state.engine.items))
+    window.pages["developer"].pull.click()
+    wait(lambda: not state.engine.running, 40)
+    assert {i.error for i in state.engine.items if i.status == "failed"} == {"The PSP was disconnected during the transfer."}
+    wait(lambda: not state.device.demo)
+
+
+def test_every_wave_colour_keeps_white_text_readable():
+    for key in COLOURS:
+        for shade in wave_colors(key):
+            assert contrast(shade, "#ffffff") >= 4.5, key
+    for name in THEMES:
+        theme.apply(name, "yellow", notify=False)
+        for ground in ("bg", "surface", "raised"):
+            for ink in ("text", "muted"):
+                assert contrast(getattr(theme, ground), getattr(theme, ink)) >= 4.5, (name, ground, ink)
 
 
 def test_crop_covers_the_frame_and_keeps_the_ratio(qt):

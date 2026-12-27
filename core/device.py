@@ -18,6 +18,7 @@ class Device:
     free: int = 0
     tag: str = ""        # "Internal" / "Memory Stick" when a PSP Go shows both
     custom: bool = False
+    demo: bool = False   # the pretend PSP from developer mode
 
     @property
     def used(self):

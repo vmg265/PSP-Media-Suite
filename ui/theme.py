@@ -1,7 +1,8 @@
 """Colours, fonts and the style sheet.
 
-The two themes are named after PSP shells. Accents are the colours the XMB
-wears through the year; "month" follows it.
+The background is the PSP menu's wave, in the colour the console wears each
+month. Yellow marks whatever is active or comes next. Three themes decide how
+much of the wave shows: everywhere, or only behind the bar at the top.
 """
 
 import datetime
@@ -14,31 +15,26 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase
 from core.config import get_resource_path
 from ui import icons
 
-PIANO_BLACK = {
-    "bg": "#15171c", "side": "#101216", "surface": "#1d2027", "raised": "#282c35", "hover": "#323743",
-    "line": "#2c313b", "text": "#f0f2f6", "muted": "#9aa3b2", "good": "#6fd49a", "warn": "#f3b65f", "bad": "#ff8078",
-}
-CERAMIC_WHITE = {
-    "bg": "#f3f4f7", "side": "#e8eaef", "surface": "#ffffff", "raised": "#e9ecf1", "hover": "#dde1e8",
-    "line": "#d9dde5", "text": "#171a21", "muted": "#596273", "good": "#1c7a47", "warn": "#8f5a00", "bad": "#c0362c",
-}
+KEY = "#ffcb05"
+INK = "#14120b"
 
-# name: (label, accent on Piano Black, accent on Ceramic White)
-ACCENTS = {
-    "silver": ("Silver", "#b9c2cf", "#5b6675"),
-    "yellow": ("Yellow", "#ecd04f", "#7d6500"),
-    "lime": ("Lime", "#a5d453", "#4b7311"),
-    "pink": ("Pink", "#f490b4", "#b83a6b"),
-    "green": ("Green", "#5cc98a", "#1f7a48"),
-    "lavender": ("Lavender", "#b3a4f5", "#6650c4"),
-    "turquoise": ("Turquoise", "#51c9cf", "#0f747b"),
-    "blue": ("Blue", "#5b9dff", "#1f62cf"),
-    "purple": ("Purple", "#cd8bf0", "#8a3bb5"),
-    "gold": ("Gold", "#f0ab45", "#8f5a00"),
-    "bronze": ("Bronze", "#d49a72", "#8b5230"),
-    "red": ("Red", "#ff7a72", "#c0362c"),
+THEMES = {"wave": "Wave", "white": "Ceramic White", "black": "Piano Black"}
+
+# January to December, as on the console: (name, hue, saturation)
+COLOURS = {
+    "silver": ("Silver", 212, 0.16),
+    "yellow": ("Yellow", 46, 0.90),
+    "lime": ("Lime", 84, 0.62),
+    "pink": ("Pink", 338, 0.62),
+    "green": ("Green", 146, 0.62),
+    "lavender": ("Lavender", 262, 0.44),
+    "turquoise": ("Turquoise", 180, 0.72),
+    "blue": ("Blue", 214, 0.76),
+    "purple": ("Purple", 288, 0.52),
+    "gold": ("Gold", 34, 0.90),
+    "bronze": ("Bronze", 20, 0.56),
+    "red": ("Red", 354, 0.72),
 }
-MONTH_ORDER = list(ACCENTS)  # January to December, as on the console
 
 
 def mix(a, b, amount):
@@ -48,17 +44,43 @@ def mix(a, b, amount):
     return QColor(*parts).name()
 
 
-def _luminance(color):
+def luminance(color):
     def linear(v):
         return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
     r, g, b, _ = QColor(color).getRgbF()
     return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 
 
+def contrast(a, b):
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def ink_on(color):
-    """Black or white, whichever reads better on the colour."""
-    lum = _luminance(color)
-    return "#0d0f13" if (lum + 0.05) / 0.055 > 1.05 / (lum + 0.05) else "#ffffff"
+    """Dark or white text, whichever reads better on the colour."""
+    return INK if contrast(color, INK) > contrast(color, "#ffffff") else "#ffffff"
+
+
+def _shade(hue, saturation, wanted):
+    """The colour of this hue with a given brightness to the eye.
+
+    Yellow and blue of equal lightness look nothing alike, so white text would be
+    readable on one and lost on the other. Matching luminance keeps every month legible.
+    """
+    low, high = 0.0, 1.0
+    for _ in range(18):
+        middle = (low + high) / 2
+        if luminance(QColor.fromHslF((hue % 360) / 360, saturation, middle)) < wanted:
+            low = middle
+        else:
+            high = middle
+    return QColor.fromHslF((hue % 360) / 360, saturation, low).name()
+
+
+def wave_colors(name):
+    """(bright, middle, deep) for the wave: the hue turns slightly as it darkens."""
+    _, hue, saturation = COLOURS[name]
+    return (_shade(hue + 8, saturation, 0.125), _shade(hue - 6, saturation, 0.062), _shade(hue - 18, saturation * 0.9, 0.016))
 
 
 class _Theme(QObject):
@@ -66,9 +88,9 @@ class _Theme(QObject):
 
     def __init__(self):
         super().__init__()
-        self.dark = True
+        self.name = "wave"
         self.colors = {}
-        self.apply(True, "blue", notify=False)
+        self.apply("wave", "month", notify=False)
 
     def __getattr__(self, name):
         try:
@@ -76,40 +98,54 @@ class _Theme(QObject):
         except KeyError:
             raise AttributeError(name) from None
 
-    def apply(self, dark, accent, notify=True):
-        if accent == "month":
-            accent = MONTH_ORDER[datetime.date.today().month - 1]
-        _, on_dark, on_light = ACCENTS.get(accent, ACCENTS["blue"])
-        self.dark = dark
-        base = dict(PIANO_BLACK if dark else CERAMIC_WHITE)
-        base["accent"] = on_dark if dark else on_light
-        base["accent_hover"] = mix(base["accent"], "#ffffff" if dark else "#000000", 0.14)
-        base["accent_soft"] = mix(base["surface"], base["accent"], 0.2 if dark else 0.14)
-        base["on_accent"] = ink_on(base["accent"])
-        self.colors = base
+    def apply(self, name, colour, notify=True):
+        if colour not in COLOURS:
+            colour = list(COLOURS)[datetime.date.today().month - 1]
+        self.name = name if name in THEMES else "wave"
+        bright, middle, deep = wave_colors(colour)
+        self.wave = (bright, middle, deep)
+        c = {"accent": KEY, "accent_hover": "#ffd943", "on_accent": INK, "white": "#ffffff"}
+        if self.name == "wave":
+            def lift(amount):
+                return mix(middle, "#ffffff", amount)
+            c |= {"bg": middle, "surface": lift(0.09), "raised": lift(0.13), "hover": lift(0.2), "line": lift(0.2),
+                  "text": "#ffffff", "muted": lift(0.84), "good": "#c3f7cf", "warn": "#ffe19a", "bad": "#ffcabf",
+                  "accent_soft": lift(0.24), "strong_accent": KEY, "focus": "#ffffff",
+                  "dock": mix(deep, "#000000", 0.25), "dock_line": mix(deep, "#ffffff", 0.2)}
+        elif self.name == "white":
+            c |= {"bg": "#ffffff", "surface": "#ffffff", "raised": "#f2f1ec", "hover": "#e7e5dc", "line": "#dfddd3",
+                  "text": INK, "muted": "#625f54", "good": "#1a7440", "warn": "#8a5200", "bad": "#b8291c",
+                  "accent_soft": "#fff0b3", "strong_accent": middle, "focus": INK, "dock": INK, "dock_line": "#3a372b"}
+        else:
+            c |= {"bg": "#131210", "surface": "#1d1b17", "raised": "#2a2822", "hover": "#38352d", "line": "#312e27",
+                  "text": "#f8f6ef", "muted": "#aca798", "good": "#86dba0", "warn": "#ffb45c", "bad": "#ff9183",
+                  "accent_soft": "#3d350f", "strong_accent": KEY, "focus": KEY, "dock": "#0a0907", "dock_line": "#312e27"}
+        c["dock_muted"] = mix(c["dock"], "#ffffff", 0.7)
+        c["dock_raised"] = mix(c["dock"], "#ffffff", 0.14)
+        self.colors = c
         if notify:
             self.changed.emit()
 
 
 theme = _Theme()
-FAMILY = "M PLUS 1"
+
+# M PLUS 1 stands in for the Japanese the other two do not have.
+TEXT_FONTS = ["Figtree", "M PLUS 1"]
+DISPLAY_FONTS = ["Barlow Condensed", "M PLUS 1"]
 
 
 def load_fonts():
     """Register the bundled fonts and return the app font."""
-    global FAMILY
     folder = get_resource_path(os.path.join("assets", "fonts"))
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        if name.endswith(".otf"):
-            font_id = QFontDatabase.addApplicationFont(os.path.join(folder, name))
-            families = QFontDatabase.applicationFontFamilies(font_id)
-            if families and name.endswith("Regular.otf"):
-                FAMILY = families[0]
+        if name.endswith((".otf", ".ttf")):
+            QFontDatabase.addApplicationFont(os.path.join(folder, name))
     return font()
 
 
-def font(size=13, weight=400):
-    f = QFont(FAMILY)
+def font(size=14, weight=500, display=False):
+    f = QFont()
+    f.setFamilies(DISPLAY_FONTS if display else TEXT_FONTS)
     f.setPixelSize(size)
     f.setWeight(QFont.Weight(weight))
     return f
@@ -127,26 +163,48 @@ def stylesheet():
     c = theme.colors
     return f"""
 * {{ outline: none; }}
-QWidget {{ color: {c['text']}; font-size: 13px; }}
-QMainWindow, QDialog, #page {{ background: {c['bg']}; }}
-#sidebar {{ background: {c['side']}; border-right: 1px solid {c['line']}; }}
-#transfers {{ background: {c['side']}; border-left: 1px solid {c['line']}; }}
+QWidget {{ color: {c['text']}; font-size: 14px; }}
+QDialog {{ background: {c['bg']}; }}
+#page {{ background: transparent; }}
+#transfers {{ background: {c['bg']}; border: 1px solid {c['line']}; border-radius: 14px; }}
+#dock {{ background: {c['dock']}; }}
+#dock QLabel {{ color: #ffffff; }}
+#dock #small, #dock #muted {{ color: {c['dock_muted']}; }}
+#dock #bad {{ color: #ffb3a7; }}
+#dock QPushButton {{ color: #ffffff; background: {c['dock_raised']}; }}
+#dock QPushButton:hover {{ background: {mix(c['dock'], '#ffffff', 0.24)}; }}
+#dock QPushButton#quiet, #dock QPushButton#icononly {{ background: transparent; }}
+#dock QPushButton#quiet:hover, #dock QPushButton#icononly:hover, #dock QPushButton#queued:hover {{ background: {c['dock_raised']}; }}
+#dock QPushButton#queued {{ background: transparent; border-radius: 10px; padding: 0; }}
+#dock QPushButton:focus {{ border-color: #ffffff; }}
+#dock QPushButton:disabled {{ color: {mix(c['dock'], '#ffffff', 0.45)}; }}
+#dock QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-size: 18px; border-radius: 28px; padding: 0 24px; }}
+#dock QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
+#dock QPushButton#primary:disabled {{ background: {c['dock_raised']}; color: {c['dock_muted']}; }}
+#dock QProgressBar::chunk {{ background: {c['accent']}; }}
+#dock QProgressBar {{ background: {mix(c['dock'], '#ffffff', 0.22)}; }}
+QPushButton#cross {{ background: transparent; border: 2px solid transparent; border-radius: 12px; color: rgba(255,255,255,0.8);
+    font-size: 13px; font-weight: 500; padding: 0; }}
+QPushButton#cross:hover {{ color: #ffffff; background: rgba(255,255,255,0.12); }}
+QPushButton#cross:checked {{ color: #ffffff; font-size: 15px; font-weight: 700; }}
+QPushButton#cross:focus {{ border-color: rgba(255,255,255,0.75); }}
 #card {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 10px; }}
 #rowline {{ background: transparent; border: none; border-bottom: 1px solid {c['line']}; }}
-#title {{ font-size: 24px; font-weight: 700; }}
-#heading {{ font-size: 15px; font-weight: 700; }}
-#strong {{ font-weight: 500; }}
+#title {{ font-family: "Barlow Condensed", "M PLUS 1"; font-size: 58px; font-weight: 700; }}
+#device {{ font-family: "Barlow Condensed", "M PLUS 1"; font-size: 27px; font-weight: 700; }}
+#heading {{ font-size: 17px; font-weight: 700; }}
+#strong {{ font-weight: 600; }}
 #muted {{ color: {c['muted']}; }}
-#small {{ color: {c['muted']}; font-size: 12px; }}
-#good {{ color: {c['good']}; font-size: 12px; font-weight: 500; }}
-#bad {{ color: {c['bad']}; font-size: 12px; }}
-#address {{ font-size: 30px; font-weight: 700; color: {c['accent']}; }}
+#small {{ color: {c['muted']}; font-size: 13px; }}
+#good {{ color: {c['good']}; font-size: 13px; font-weight: 600; }}
+#bad {{ color: {c['bad']}; font-size: 13px; }}
+#address {{ font-family: "Barlow Condensed"; font-size: 46px; font-weight: 700; color: {c['strong_accent']}; }}
 QToolTip {{ background: {c['raised']}; color: {c['text']}; border: 1px solid {c['line']}; padding: 5px 8px; }}
 
-QPushButton {{ background: {c['raised']}; border: 1px solid transparent; border-radius: 8px; padding: 8px 14px; font-weight: 500; }}
+QPushButton {{ background: {c['raised']}; border: 2px solid transparent; border-radius: 10px; padding: 8px 14px; font-weight: 600; }}
 QPushButton:hover {{ background: {c['hover']}; }}
 QPushButton:pressed {{ background: {c['line']}; }}
-QPushButton:focus {{ border-color: {c['accent']}; }}
+QPushButton:focus {{ border-color: {c['focus']}; }}
 QPushButton:disabled {{ color: {mix(c['muted'], c['bg'], 0.45)}; background: {c['surface']}; }}
 QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
@@ -160,20 +218,18 @@ QPushButton#quiet::menu-indicator, QPushButton::menu-indicator {{ image: none; w
 QPushButton#icononly {{ background: transparent; padding: 6px; min-width: 18px; }}
 QPushButton#icononly:hover {{ background: {c['raised']}; }}
 QPushButton#icononly:checked {{ background: {c['accent_soft']}; }}
-QPushButton#nav {{ background: transparent; text-align: left; padding: 9px 12px; border-radius: 8px; }}
-QPushButton#nav:hover {{ background: {c['surface']}; }}
-QPushButton#nav:checked {{ background: {c['accent_soft']}; font-weight: 700; }}
 QPushButton#segment {{ background: transparent; border-radius: 6px; padding: 6px 14px; color: {c['muted']}; }}
 QPushButton#segment:hover {{ color: {c['text']}; }}
-QPushButton#segment:checked {{ background: {c['surface'] if not theme.dark else c['hover']}; color: {c['text']}; font-weight: 700; }}
+QPushButton#segment:checked {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 #segments {{ background: {c['raised']}; border-radius: 8px; }}
-QPushButton#chip {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 15px; padding: 6px 14px; }}
-QPushButton#chip:hover {{ border-color: {c['accent']}; }}
+QPushButton#chip {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 17px; padding: 7px 15px; }}
+QPushButton#chip:hover {{ background: {c['raised']}; }}
 
 QLineEdit, QComboBox, QSpinBox {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 8px; padding: 8px 10px;
     selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
-QLineEdit:focus, QComboBox:focus {{ border-color: {c['accent']}; }}
-QLineEdit#big {{ font-size: 15px; padding: 11px 12px; }}
+QLineEdit {{ placeholder-text-color: {c['muted']}; }}
+QLineEdit:focus, QComboBox:focus {{ border-color: {c['focus']}; }}
+QLineEdit#big {{ font-size: 17px; padding: 12px 16px; border-radius: 12px; }}
 QComboBox {{ padding-right: 26px; min-height: 18px; }}
 QComboBox::drop-down {{ border: none; width: 26px; }}
 QComboBox::down-arrow {{ image: url({_icon_file('chevron-down', c['muted'])}); width: 14px; height: 14px; }}
@@ -187,9 +243,9 @@ QCheckBox::indicator:checked, QListView::indicator:checked {{ background: {c['ac
 QCheckBox::indicator:focus {{ border-color: {c['text']}; }}
 
 QProgressBar {{ background: {c['raised']}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
-QProgressBar::chunk {{ background: {c['accent']}; border-radius: 3px; }}
+QProgressBar::chunk {{ background: {c['accent'] if theme.name != 'white' else c['strong_accent']}; border-radius: 3px; }}
 QSlider::groove:horizontal {{ background: {c['raised']}; height: 4px; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {c['accent']}; width: 16px; margin: -6px 0; border-radius: 8px; }}
+QSlider::handle:horizontal {{ background: {c['strong_accent']}; width: 16px; margin: -6px 0; border-radius: 8px; }}
 
 QListView, QPlainTextEdit, QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 QListView#plain::item {{ padding: 9px 10px; border-radius: 7px; }}

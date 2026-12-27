@@ -3,13 +3,13 @@
 import math
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from ui import icons
-from ui.theme import theme
+from ui.theme import ink_on, theme
 
 
 SEPARATOR = "  \u2022  "
@@ -37,11 +37,11 @@ def draw_cover(painter, rect, image, radius=6):
     painter.restore()
 
 
-def draw_placeholder(painter, rect, icon_name, radius=6, size=24):
+def draw_placeholder(painter, rect, icon_name, radius=6, size=24, ground=None, ink=None):
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(theme.raised))
+    painter.setBrush(QColor(ground or theme.raised))
     painter.drawRoundedRect(QRectF(rect), radius, radius)
-    pix = icons.pixmap(icon_name, theme.muted, size)
+    pix = icons.pixmap(icon_name, ink or theme.muted, size)
     painter.drawPixmap(QPointF(rect.center().x() - size / 2, rect.center().y() - size / 2), pix)
 
 
@@ -91,12 +91,15 @@ class ElidedLabel(QLabel):
 
 
 class Button(QPushButton):
-    """A button whose icon follows the theme. style: "" | primary | danger | quiet | icononly | nav | chip"""
+    """A button whose icon follows the theme. style: "" | primary | danger | quiet | icononly | chip
 
-    def __init__(self, text="", icon=None, style="", tip="", on_click=None, checkable=False):
+    `color` fixes the icon's colour, for buttons that always sit on a dark ground.
+    """
+
+    def __init__(self, text="", icon=None, style="", tip="", on_click=None, checkable=False, color=None):
         super().__init__()
         self._icon = icon
-        self._color = None
+        self._color = color
         if style:
             self.setObjectName(style)
         if tip:
@@ -116,16 +119,16 @@ class Button(QPushButton):
         # With text beside it the icon gets some empty space on its right as a gap.
         self.setIconSize(QSize(23 if text else 18, 18))
 
-    def set_icon(self, name, color=None):
-        self._icon, self._color = name, color
+    def set_icon(self, name):
+        self._icon = name
         self.refresh_icon()
 
     def refresh_icon(self):
         if not self._icon:
             return
-        color = {"primary": theme.on_accent, "danger": theme.side}.get(self.objectName(), theme.text)
+        color = {"primary": theme.on_accent, "danger": ink_on(theme.bad)}.get(self.objectName(), theme.text)
         if self._color:
-            color = getattr(theme, self._color)
+            color = self._color if self._color.startswith("#") else getattr(theme, self._color)
         self.setIcon(icons.icon(self._icon, color, 18, disabled=theme.muted, gap=5 if self.text() else 0))
 
 
@@ -142,7 +145,7 @@ class IconLabel(QLabel):
         self.refresh_icon()
 
     def refresh_icon(self):
-        self.setPixmap(icons.pixmap(self._name, getattr(theme, self._color), self._size))
+        self.setPixmap(icons.pixmap(self._name, self._color if self._color.startswith("#") else getattr(theme, self._color), self._size))
 
 
 class Segments(QFrame):
@@ -219,9 +222,9 @@ class EmptyState(QWidget):
 class Thumb(QWidget):
     """A small picture with an icon until it has loaded."""
 
-    def __init__(self, icon, width, height):
+    def __init__(self, icon, width, height, on_dock=False):
         super().__init__()
-        self.icon, self.image = icon, None
+        self.icon, self.image, self.on_dock = icon, None, on_dock
         self.setFixedSize(width, height)
 
     def set_image(self, image):
@@ -234,11 +237,72 @@ class Thumb(QWidget):
         if self.image:
             draw_cover(p, self.rect(), self.image, 5)
         else:
-            draw_placeholder(p, self.rect(), self.icon, 5, min(20, self.height() - 12))
+            colors = (theme.dock_raised, theme.dock_muted) if self.on_dock else (None, None)
+            draw_placeholder(p, self.rect(), self.icon, 5, min(20, self.height() - 12), *colors)
+
+
+def paint_wave(painter, w, h, phase=0.6, level=0.62, strength=1.0):
+    """The PSP menu's ribbons over the month's colour. `level` is their height in the picture."""
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    bright, middle, deep = theme.wave
+    ground = QLinearGradient(0, 0, w, h)
+    ground.setColorAt(0, QColor(bright))
+    ground.setColorAt(0.5, QColor(middle))
+    ground.setColorAt(1, QColor(deep))
+    painter.fillRect(QRectF(0, 0, w, h), ground)
+    painter.setPen(Qt.PenStyle.NoPen)
+    reach = min(h, w * 0.6)
+    for n in range(4):
+        top, bottom = [], []
+        for x in range(0, int(w) + 13, 12):
+            t = x / max(1, w)
+            y = h * level + reach * (0.055 * n + 0.13 * math.sin(t * 4.4 + phase + n * 0.8))
+            top.append(QPointF(x, y))
+            bottom.append(QPointF(x, y + reach * (0.045 + 0.08 * math.sin(t * 3.0 - phase * 0.7 + n * 1.5))))
+        ribbon = QPainterPath(top[0])
+        for point in top[1:] + bottom[::-1]:
+            ribbon.lineTo(point)
+        shine = QLinearGradient(0, 0, w, 0)
+        shine.setColorAt(0, QColor(255, 255, 255, 0))
+        shine.setColorAt(0.35 + 0.12 * n, QColor(255, 255, 255, round((44 - 8 * n) * strength)))
+        shine.setColorAt(1, QColor(255, 255, 255, 6))
+        painter.setBrush(shine)
+        painter.drawPath(ribbon)
+
+
+class Backdrop(QWidget):
+    """Paints the window's background: the wave everywhere, or only behind the top bar."""
+
+    def __init__(self, header):
+        super().__init__()
+        self._header = header
+        self._picture = None
+        theme.changed.connect(self._repaint)
+
+    def _repaint(self):
+        self._picture = None
+        self.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._picture = None
+
+    def paintEvent(self, event):
+        if self._picture is None:  # drawn once per size, so scrolling over it stays cheap
+            ratio = self.devicePixelRatioF()
+            everywhere = theme.name == "wave"
+            self._picture = QPixmap(self.size() * ratio)
+            self._picture.setDevicePixelRatio(ratio)
+            self._picture.fill(QColor(theme.bg))
+            p = QPainter(self._picture)
+            paint_wave(p, self.width(), self.height() if everywhere else self._header,
+                       level=0.6 if everywhere else 0.5, strength=0.8 if everywhere else 1.0)
+            p.end()
+        QPainter(self).drawPixmap(0, 0, self._picture)
 
 
 class Wave(QWidget):
-    """The XMB's ribbon. It is still, and moves only while something is being copied."""
+    """A rounded piece of wave that is still, and moves only while something is being copied."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -258,35 +322,11 @@ class Wave(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
         clip = QPainterPath()
-        clip.addRoundedRect(QRectF(0, 0, w, h), 10, 10)
+        clip.addRoundedRect(QRectF(self.rect()), 12, 12)
         p.setClipPath(clip)
-        base = QColor(theme.accent)
-        hue, sat = max(0, base.hslHue()), base.hslSaturation()
-        ground = QLinearGradient(0, 0, w, h)
-        ground.setColorAt(0, QColor.fromHsl(hue, min(sat, 170), 74))
-        ground.setColorAt(1, QColor.fromHsl(hue, min(sat, 190), 38))
-        p.fillRect(self.rect(), ground)
-        p.setPen(Qt.PenStyle.NoPen)
-        for n in range(3):
-            ribbon = QPainterPath()
-            top, bottom = [], []
-            for x in range(0, w + 9, 8):
-                t = x / max(1, w)
-                y = h * (0.56 + 0.1 * n) + math.sin(t * 4.2 + self._phase + n * 0.9) * h * 0.17
-                thick = h * (0.10 + 0.09 * math.sin(t * 3.1 - self._phase * 0.7 + n * 1.7))
-                top.append(QPointF(x, y))
-                bottom.append(QPointF(x, y + thick))
-            ribbon.moveTo(top[0])
-            for point in top[1:] + bottom[::-1]:
-                ribbon.lineTo(point)
-            shine = QLinearGradient(0, 0, w, 0)
-            shine.setColorAt(0, QColor(255, 255, 255, 12))
-            shine.setColorAt(0.55 + 0.1 * n, QColor(255, 255, 255, 70 - 14 * n))
-            shine.setColorAt(1, QColor(255, 255, 255, 14))
-            p.setBrush(shine)
-            p.drawPath(ribbon)
+        p.translate(0, -self.height() * 0.25)
+        paint_wave(p, self.width(), self.height() * 1.5, self._phase, 0.5, 1.7)
 
 
 class Toast(QFrame):
@@ -315,9 +355,9 @@ class Toast(QFrame):
         self._timer.start(6000 if tone == "bad" else 3200)
 
     def place(self):
-        # High enough to leave the selection bar at the bottom of the library usable.
+        # Above the dock and the library's selection bar, which should stay usable.
         area = self.parentWidget().rect()
-        self.move((area.width() - self.width()) // 2, area.height() - self.height() - 86)
+        self.move((area.width() - self.width()) // 2, area.height() - self.height() - 176)
 
 
 # ── Dialogs ──

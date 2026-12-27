@@ -9,7 +9,7 @@ from core.config import APP_VERSION
 from core.transcoder import VIDEO_FITS, VIDEO_QUALITIES
 from ui.pages.base import Page
 from ui.state import run_async
-from ui.theme import ACCENTS, theme
+from ui.theme import COLOURS, THEMES, theme, wave_colors
 from ui.widgets import Button, Card, Dialog, Segments, label
 
 REPO = "https://github.com/vmg265/PSP-Media-Suite"
@@ -24,8 +24,8 @@ class Swatch(QAbstractButton):
         self.key = key
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(ACCENTS[key][0])
-        self.setAccessibleName(ACCENTS[key][0])
+        self.setToolTip(COLOURS[key][0])
+        self.setAccessibleName(COLOURS[key][0])
 
     def sizeHint(self):
         return QSize(32, 32)
@@ -34,7 +34,7 @@ class Swatch(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(ACCENTS[self.key][1 if theme.dark else 2]))
+        p.setBrush(QColor(wave_colors(self.key)[0]).lighter(135))
         p.drawEllipse(self.rect().adjusted(6, 6, -6, -6))
         if self.isChecked() or self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -50,20 +50,20 @@ class SettingsPage(Page):
         col = self.scrolling_column()
 
         look = self._card(col, "Appearance")
-        shell = Segments([("dark", "Piano Black"), ("light", "Ceramic White")], "dark" if s.dark_mode else "light")
-        shell.picked.connect(lambda k: state.set_theme(dark=k == "dark"))
+        shell = Segments(list(THEMES.items()), s.theme)
+        shell.picked.connect(lambda k: state.set_theme(name=k))
         self._row(look, "Theme", shell)
         swatches = QHBoxLayout()
         swatches.setSpacing(0)
         self.swatches = QButtonGroup(self)
-        for key in ACCENTS:
+        for key in COLOURS:
             b = Swatch(key)
             b.setChecked(s.accent == key)
             b.clicked.connect(lambda _=False, k=key: self._pick_accent(k))
             self.swatches.addButton(b)
             swatches.addWidget(b)
-        self._row(look, "Colour", swatches)
-        self.month = QCheckBox("Change with the month, like the PSP menu")
+        self._row(look, "Wave colour", swatches)
+        self.month = QCheckBox("Change with the month, like the PSP")
         self.month.setChecked(s.accent == "month")
         self.month.toggled.connect(self._month_toggled)
         look.addWidget(self.month)
@@ -140,7 +140,7 @@ class SettingsPage(Page):
             for b in self.swatches.buttons():
                 b.setChecked(False)
         else:
-            self.swatches.buttons()[list(ACCENTS).index("blue")].setChecked(True)
+            self.swatches.buttons()[list(COLOURS).index("blue")].setChecked(True)
         self.state.set_theme(accent="month" if on else "blue")
 
     @staticmethod

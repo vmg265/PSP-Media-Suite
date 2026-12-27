@@ -11,7 +11,7 @@ class Page(QWidget):
         self.state = state
         self.setObjectName("page")
         self.body = QVBoxLayout(self)
-        self.body.setContentsMargins(28, 22, 28, 0)
+        self.body.setContentsMargins(34, 6, 34, 0)
         self.body.setSpacing(12)
         self.header = QHBoxLayout()
         self.header.setSpacing(8)

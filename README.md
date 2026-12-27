@@ -13,10 +13,11 @@ Telegram Support Group: https://t.me/psp_mediasuite
 The desktop app has a new interface and a new transfer engine. An Android app with the same features is next.
 
 ![Music library](Screenshot/v2-music.png)
-![Syncing, light theme](Screenshot/v2-sync-light.png)
+![Syncing, Ceramic White theme](Screenshot/v2-sync-white.png)
 
 **New in v2**
-- Your PSP, its free space and an eject button are always in view. Music, videos, photos and playlists each have their own page, as a grid with covers or as a list, with search and sorting.
+- A look taken from the PSP itself: its row of icons along the top, over the menu's wave in the colour the console wears each month. Themes: Wave, Ceramic White and Piano Black.
+- Your PSP, its free space and an eject button are always in view at the bottom, next to the queue. Music, videos, photos and playlists each have their own page, as a wall of covers or as a list, with search and sorting.
 - Drop files or whole folders anywhere on the window. Music, videos and photos are recognised and converted for you.
 - The queue shows real progress for each item, can be stopped, retries what failed, and is still there after a restart. Several items are prepared at once.
 - **Photos**: resized for the PSP screen and copied to `PICTURE`.
@@ -24,7 +25,6 @@ The desktop app has a new interface and a new transfer engine. An Android app wi
 - Videos that are not widescreen keep their shape instead of being stretched, and quality can be set for each video.
 - MP3s and videos the PSP can already play are copied as they are, and your own music keeps its artist, album and cover.
 - Playlists show songs that are missing, and stay correct when you rename or delete a song.
-- Piano Black and Ceramic White themes, with an accent colour that can follow the PSP menu's colour of the month.
 
 # Earlier versions
 
@@ -122,6 +122,9 @@ bash install.sh
 
 RUN AND TEST WITHOUT COMPILING:
 With FFmpeg installed, `pip install -r requirements.txt pytest`, then `python app.py` starts the app and `python -m pytest tests` runs the tests. The tests use a pretend memory card, so no PSP is needed.
+
+DEMO MODE:
+Click the PSP-MS logo seven times to turn on developer mode. It adds a page with a pretend PSP (or a PSP Go with both storages) full of sample media, sample files for the queue, and buttons to pull the cable during a sync or make the card nearly full. The demo PSP is a real folder on your computer, so everything you do with it really happens.
 
 The code is split in two: `core/` does the work and knows nothing about the interface, and `ui/` is the PySide6 (Qt) interface.
 

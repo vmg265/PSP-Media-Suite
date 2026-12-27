@@ -60,8 +60,8 @@ def test_video_meets_psp_limits_and_keeps_its_shape(engine, drive, samples):
     # 4:3 on a 16:9 screen: the edges are black bars instead of a stretched picture.
     from core.transcoder import grab_frame
     frame = grab_frame(out).convert("L")
-    assert max(frame.crop((0, 0, 50, 272)).getdata()) < 40
-    assert max(frame.crop((100, 0, 380, 272)).getdata()) > 150
+    assert frame.crop((0, 0, 50, 272)).getextrema()[1] < 40
+    assert frame.crop((100, 0, 380, 272)).getextrema()[1] > 150
     assert Image.open(drive / "VIDEO" / "square60.thm").size == (160, 120)
 
 
@@ -109,7 +109,7 @@ def test_failure_is_reported_and_does_not_stop_the_rest(engine, drive, samples, 
 
 
 def test_full_card_fails_cleanly(engine, drive, samples, monkeypatch):
-    monkeypatch.setattr(transfer.shutil, "disk_usage", lambda p: type("U", (), {"free": 1000})())
+    monkeypatch.setattr(transfer, "free_space", lambda drive: 1000)
     item = item_from_file(str(samples / "ready.mp3"), "audio")
     run(engine, drive, [item])
     assert item.status == FAILED and "Not enough space" in item.error

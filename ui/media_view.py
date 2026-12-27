@@ -123,15 +123,18 @@ class MediaDelegate(QStyledItemDelegate):
         media = index.data(MEDIA)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
-        focused = bool(option.state & QStyle.StateFlag.State_HasFocus) and self.view.hasFocus()
+        focused = bool(option.state & QStyle.StateFlag.State_HasFocus) and self.view.keyboard and self.view.hasFocus()
         painter.save()
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         box = QRectF(option.rect).adjusted(3, 2, -3, -2)
-        if selected or hovered or focused:
-            painter.setPen(QPen(QColor(theme.accent), 1.4) if focused else Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(theme.accent_soft if selected else theme.surface))
-            painter.drawRoundedRect(box, 9, 9)
-        (self._paint_tile if self.view.grid else self._paint_row)(painter, box.toRect(), media)
+        if self.view.grid:
+            self._paint_tile(painter, box.toRect(), media, selected, hovered, focused)
+        else:
+            if selected or hovered or focused:
+                painter.setPen(QPen(QColor(theme.focus), 1.6) if focused else Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(theme.accent_soft if selected else theme.raised))
+                painter.drawRoundedRect(box, 9, 9)
+            self._paint_row(painter, box.toRect(), media)
         painter.restore()
 
     def _picture(self, painter, rect, media, radius, size):
@@ -142,20 +145,28 @@ class MediaDelegate(QStyledItemDelegate):
             draw_placeholder(painter, rect, KIND_ICONS[media.kind], radius, size)
 
     @staticmethod
-    def _text(painter, rect, text, size=13, color=None, weight=400, align=Qt.AlignmentFlag.AlignLeft):
+    def _text(painter, rect, text, size=14, color=None, weight=500, align=Qt.AlignmentFlag.AlignLeft):
         painter.setFont(font(size, weight))
         painter.setPen(QColor(color or theme.text))
         shown = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
         painter.drawText(rect, align | Qt.AlignmentFlag.AlignVCenter, shown)
 
-    def _paint_tile(self, painter, box, media):
+    def _paint_tile(self, painter, box, media, selected, hovered, focused):
         name, artist, length, size = self._texts(media)
         inner = box.adjusted(8, 8, -8, -8)
         picture = QRect(inner.left(), inner.top(), inner.width(), round(inner.width() * SHAPES[media.kind]))
-        self._picture(painter, picture, media, 7, 32)
-        line = QRect(inner.left(), picture.bottom() + 9, inner.width(), 19)
-        self._text(painter, line, name, 13, weight=500)
-        self._text(painter, line.translated(0, 19), artist or size, 12, theme.muted)
+        self._picture(painter, picture, media, 5, 34)
+        if selected or hovered or focused:  # a frame around the cover, like a sleeve pulled from the shelf
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            color = theme.accent if selected else theme.focus if focused else theme.muted
+            painter.setPen(QPen(QColor(color), 4 if selected else 2))
+            painter.drawRoundedRect(QRectF(picture).adjusted(-4, -4, 4, 4), 8, 8)
+            if selected and focused:  # yellow alone is too faint on white
+                painter.setPen(QPen(QColor(theme.focus), 1.2))
+                painter.drawRoundedRect(QRectF(picture).adjusted(-6.5, -6.5, 6.5, 6.5), 10, 10)
+        line = QRect(inner.left(), picture.bottom() + 10, inner.width(), 21)
+        self._text(painter, line, name, 15, weight=700)
+        self._text(painter, line.translated(0, 20), artist or size, 13, theme.muted)
 
     def _paint_row(self, painter, box, media):
         name, artist, length, size = self._texts(media)
@@ -165,16 +176,16 @@ class MediaDelegate(QStyledItemDelegate):
         self._picture(painter, picture, media, 5, 18)
         right = box.right() - 12
         size_rect = QRect(right - 74, box.top(), 74, box.height())
-        self._text(painter, size_rect, size, 12, theme.muted, align=Qt.AlignmentFlag.AlignRight)
+        self._text(painter, size_rect, size, 13, theme.muted, align=Qt.AlignmentFlag.AlignRight)
         length_rect = size_rect.translated(-70, 0)
-        self._text(painter, length_rect, length, 12, theme.muted, align=Qt.AlignmentFlag.AlignRight)
+        self._text(painter, length_rect, length, 13, theme.muted, align=Qt.AlignmentFlag.AlignRight)
         left = picture.right() + 13
         width = length_rect.left() - left
         if media.kind == "audio" and width > 360:
-            self._text(painter, QRect(left, box.top(), int(width * 0.6) - 16, box.height()), name, 13, weight=500)
+            self._text(painter, QRect(left, box.top(), int(width * 0.6) - 16, box.height()), name, 14, weight=600)
             self._text(painter, QRect(left + int(width * 0.6), box.top(), int(width * 0.4), box.height()), artist, 13, theme.muted)
         else:
-            self._text(painter, QRect(left, box.top(), width, box.height()), name, 13, weight=500)
+            self._text(painter, QRect(left, box.top(), width, box.height()), name, 14, weight=600)
 
 
 class MediaView(QListView):
@@ -183,6 +194,7 @@ class MediaView(QListView):
     def __init__(self, kind, grid=True):
         super().__init__()
         self.kind, self.grid = kind, grid
+        self.keyboard = False  # the focus ring only helps while someone uses the keys
         self.media_model = MediaModel(self)
         self.setModel(self.media_model)
         self.setItemDelegate(MediaDelegate(self))
@@ -209,10 +221,10 @@ class MediaView(QListView):
     def cell_size(self):
         width = max(200, self.viewport().width())
         if not self.grid:
-            return QSize(width, 50)
-        columns = max(2, (width - 2) // (164 if self.kind == "audio" else 200))
+            return QSize(width, 52)
+        columns = max(2, (width - 2) // (196 if self.kind == "audio" else 230))
         cell = (width - 2) // columns
-        return QSize(cell, round((cell - 22) * SHAPES[self.kind]) + 70)
+        return QSize(cell, round((cell - 22) * SHAPES[self.kind]) + 74)
 
     def _relayout(self):
         self.setGridSize(self.cell_size())
@@ -221,6 +233,24 @@ class MediaView(QListView):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._relayout()
+
+    def _use_keyboard(self, on):
+        if on != self.keyboard:
+            self.keyboard = on
+            self.viewport().update()
+
+    def keyPressEvent(self, event):
+        self._use_keyboard(True)
+        super().keyPressEvent(event)
+
+    def mousePressEvent(self, event):
+        self._use_keyboard(False)
+        super().mousePressEvent(event)
+
+    def focusInEvent(self, event):
+        if event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason):
+            self._use_keyboard(True)
+        super().focusInEvent(event)
 
     def selected_media(self):
         return [i.data(MEDIA) for i in sorted(self.selectedIndexes(), key=lambda i: i.row())]

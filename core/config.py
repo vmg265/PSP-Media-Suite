@@ -36,8 +36,8 @@ def get_local_ip():
 @dataclass
 class Settings:
     browser: str = "None"            # browser to borrow YouTube cookies from
-    dark_mode: bool = True
-    accent: str = "blue"             # a key of ui.theme.ACCENTS, or "month"
+    theme: str = "wave"              # wave | white | black
+    accent: str = "month"            # a key of ui.theme.COLOURS, or "month"
     video_quality: str = "standard"  # a key of core.transcoder.VIDEO_QUALITIES
     video_fit: str = "fit"           # fit | fill | stretch
     audio_bitrate: int = 192
@@ -48,6 +48,7 @@ class Settings:
     backup_dir: str = ""
     custom_folders: list = field(default_factory=list)
     recent_searches: list = field(default_factory=list)
+    developer: bool = False          # unlocked by clicking the logo seven times
 
     @classmethod
     def load(cls, path=None):
@@ -59,6 +60,8 @@ class Settings:
             return settings
         if not isinstance(data, dict):
             return settings
+        if data.get("dark_mode") is False:  # someone who chose the light theme in v1
+            settings.theme = "white"
         for f in fields(cls):
             # Ignore values of the wrong type rather than failing to start.
             if f.name in data and type(data[f.name]) is type(getattr(settings, f.name)):

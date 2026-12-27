@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 
 from core import media_manager
 from core.config import Settings, clean_filename
+from core.demo import demo
 from core.device import list_devices
 from core.transfer import TransferEngine, item_from_file
 from core.web_server import PSPWebServer
@@ -71,12 +72,12 @@ class AppState(QObject):
     transfer_finished = Signal(object)
     logged = Signal(str)
     toast = Signal(str, str)          # message, tone: "" | "good" | "bad"
-    show_page = Signal(str)
+    developer_changed = Signal()
 
     def __init__(self, settings=None, queue_path=None):
         super().__init__()
         self.settings = settings or Settings.load()
-        theme.apply(self.settings.dark_mode, self.settings.accent, notify=False)
+        theme.apply(self.settings.theme, self.settings.accent, notify=False)
         self.log_lines = []
         self.devices = []
         self.device = None
@@ -84,6 +85,7 @@ class AppState(QObject):
         self.loading = set()
         self._names = {}
         self._polling = False
+        self._want_demo = False
         extra = {"queue_path": queue_path} if queue_path else {}
         self.engine = TransferEngine(
             self.settings,
@@ -108,13 +110,13 @@ class AppState(QObject):
         except OSError as e:
             self.toast.emit(f"Could not save your settings: {e}", "bad")
 
-    def set_theme(self, dark=None, accent=None):
-        if dark is not None:
-            self.settings.dark_mode = dark
+    def set_theme(self, name=None, accent=None):
+        if name is not None:
+            self.settings.theme = name
         if accent is not None:
             self.settings.accent = accent
         self.save_settings()
-        theme.apply(self.settings.dark_mode, self.settings.accent)
+        theme.apply(self.settings.theme, self.settings.accent)
 
     def log(self, message):
         self.logged.emit(message)
@@ -132,7 +134,11 @@ class AppState(QObject):
 
         def failed(error):
             self._polling = False
-        run_async(lambda: list_devices(folders), self._got_devices, failed)
+        run_async(lambda: self._find_devices(folders), self._got_devices, failed)
+
+    @staticmethod
+    def _find_devices(folders):
+        return demo.devices() + list_devices(folders)
 
     def _got_devices(self, devices):
         self._polling = False
@@ -140,7 +146,10 @@ class AppState(QObject):
             self.devices = devices
             path = self.device.path if self.device else None
             current = next((d for d in devices if d.path == path), None)
-            if current:
+            if self._want_demo and devices and devices[0].demo:  # show the demo PSP as soon as it is plugged in
+                self._want_demo = False
+                self._select(devices[0])
+            elif current:
                 self.device = current
             else:
                 self._select(devices[0] if devices else None)
@@ -170,12 +179,31 @@ class AppState(QObject):
             match = next((d for d in self.devices if os.path.realpath(d.path) == real), None)
             if match:
                 self.select_device(match.path)
-        run_async(lambda: list_devices(self.settings.custom_folders), done)
+        run_async(lambda: self._find_devices(self.settings.custom_folders), done)
 
     def forget_folder(self, path):
         self.settings.custom_folders = [f for f in self.settings.custom_folders if f != path]
         self.save_settings()
         self.poll_devices()
+
+    # ── Developer mode ──
+
+    def set_developer(self, on):
+        self.settings.developer = on
+        self.save_settings()
+        if not on:
+            self.connect_demo(None)
+        self.developer_changed.emit()
+
+    def connect_demo(self, model, done=None):
+        """Plug in a pretend PSP, or unplug it with None."""
+        def finished(_):
+            self._want_demo = bool(model)
+            self.poll_devices()
+            if done:
+                done()
+        run_async(lambda: demo.connect(model) if model else demo.disconnect(), finished,
+                  lambda e: self.toast.emit(f"Demo PSP: {e}", "bad"))
 
     # ── Library ──
 

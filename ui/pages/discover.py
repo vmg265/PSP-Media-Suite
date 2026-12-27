@@ -77,7 +77,7 @@ class ResultRow(QFrame):
 
 class DiscoverPage(Page):
     def __init__(self, state):
-        super().__init__(state, "Find music & videos")
+        super().__init__(state, "Find music and videos")
         self._search_id = 0
         self._query = ""
         self._limit = PAGE_SIZE

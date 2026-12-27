@@ -1,24 +1,23 @@
-"""The window: sidebar, current page, and transfer panel."""
+"""The window: the crossbar on top, the current page, and the dock below."""
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPen, QShortcut
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QStackedWidget, QWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from core.config import APP_NAME, get_resource_path
 from ui import theme as theming
+from ui.crossbar import HEIGHT as HEADER_HEIGHT, Crossbar
+from ui.dock import Dock
 from ui.pages.backup import BackupPage
+from ui.pages.developer import DeveloperPage
 from ui.pages.discover import DiscoverPage
 from ui.pages.library import LibraryPage
 from ui.pages.playlists import PlaylistsPage
 from ui.pages.settings import SettingsPage
 from ui.pages.wireless import WirelessPage
-from ui.sidebar import Sidebar
 from ui.theme import theme
-from ui.transfers import TransferPanel
-from ui.widgets import Button, Toast, confirm
-
-# Below this width the transfer panel slides over the page instead of squeezing it.
-WIDE = 1140
+from ui.transfers import QueuePanel, add_files
+from ui.widgets import Backdrop, Toast, confirm
 
 
 class DropOverlay(QWidget):
@@ -36,7 +35,7 @@ class DropOverlay(QWidget):
         p.setPen(QPen(QColor(theme.accent), 2, Qt.PenStyle.DashLine))
         p.drawRoundedRect(QRectF(self.rect()).adjusted(18, 18, -18, -18), 14, 14)
         p.setPen(QColor(theme.text))
-        p.setFont(theming.font(22, 700))
+        p.setFont(theming.font(52, 700, display=True))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Drop to add to the queue")
 
 
@@ -50,19 +49,17 @@ class MainWindow(QMainWindow):
         self.resize(1320, 820)
         self.setAcceptDrops(True)
 
-        root = QWidget()
+        root = Backdrop(HEADER_HEIGHT)
         self.setCentralWidget(root)
-        row = QHBoxLayout(root)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
-        self.sidebar = Sidebar(state)
+        col = QVBoxLayout(root)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        self.crossbar = Crossbar(state)
         self.stack = QStackedWidget()
-        self.transfers = TransferPanel(state)
-        row.addWidget(self.sidebar)
-        row.addWidget(self.stack, 1)
-        row.addWidget(self.transfers)
-        self._row = row
-        self._panel_open = False
+        self.dock = Dock(state)
+        col.addWidget(self.crossbar)
+        col.addWidget(self.stack, 1)
+        col.addWidget(self.dock)
 
         self.pages = {
             "discover": DiscoverPage(state),
@@ -73,24 +70,24 @@ class MainWindow(QMainWindow):
             "backup": BackupPage(state),
             "wireless": WirelessPage(state),
             "settings": SettingsPage(state),
+            "developer": DeveloperPage(state),
         }
-        self._queue_buttons = []
         for page in self.pages.values():
             self.stack.addWidget(page)
-            b = Button("Queue", "panel-right", on_click=self._toggle_panel)
-            page.header.addWidget(b)
-            self._queue_buttons.append(b)
 
+        self.queue = QueuePanel(state, root)
         self.toast = Toast(root)
         self.overlay = DropOverlay(root)
-        self.sidebar.navigated.connect(self.go)
-        state.show_page.connect(self.go)
+        self.crossbar.navigated.connect(self.go)
+        self.crossbar.logo.counting.connect(self._count_down)
+        self.crossbar.logo.unlocked.connect(self._unlock)
+        self.dock.toggle_queue.connect(self._toggle_queue)
+        state.developer_changed.connect(self._developer_changed)
         state.toast.connect(self.toast.show_message)
-        state.queue_changed.connect(self._refresh_queue_buttons)
         theme.changed.connect(self.apply_theme)
-        for n, key in enumerate(self.pages, 1):
+        for n, key in enumerate(list(self.pages)[:8], 1):
             QShortcut(QKeySequence(f"Ctrl+{n}"), self, lambda k=key: self.go(k))
-        QShortcut(QKeySequence("Ctrl+O"), self, self.transfers.add_files)
+        QShortcut(QKeySequence("Ctrl+O"), self, lambda: add_files(self))
         QShortcut(QKeySequence("Ctrl+Return"), self, self.state.sync)
         self.apply_theme()
         self.go("discover")
@@ -99,39 +96,39 @@ class MainWindow(QMainWindow):
         QApplication.instance().setStyleSheet(theming.stylesheet())
 
     def go(self, key):
-        self.sidebar.select(key)
+        self.crossbar.select(key)
         self.stack.setCurrentWidget(self.pages[key])
         self.pages[key].shown()
 
+    # ── Developer mode ──
+
+    def _count_down(self, left):
+        if not self.state.settings.developer:
+            self.toast.show_message(f"{left} more click{'s' * (left != 1)} to turn on developer mode")
+
+    def _unlock(self):
+        if not self.state.settings.developer:
+            self.state.set_developer(True)
+            self.toast.show_message("Developer mode is on", "good")
+        self.go("developer")
+
+    def _developer_changed(self):
+        if not self.state.settings.developer and self.stack.currentWidget() is self.pages["developer"]:
+            self.go("settings")
+
     # ── Layout ──
 
-    def _toggle_panel(self):
-        self._panel_open = not self._panel_open
+    def _toggle_queue(self):
+        self.queue.setVisible(not self.queue.isVisible())
         self._place()
-
-    def _refresh_queue_buttons(self):
-        n = sum(not i.finished for i in self.state.engine.items)
-        for b in self._queue_buttons:
-            b.setText(f"Queue ({n})" if n else "Queue")
+        if self.queue.isVisible():
+            self.queue.raise_()
+            self.queue.setFocus()
 
     def _place(self):
         root = self.centralWidget()
-        wide = self.width() >= WIDE
-        for b in self._queue_buttons:
-            b.setVisible(not wide)
-        docked = self._row.indexOf(self.transfers) >= 0
-        if wide:
-            self._panel_open = False
-            if not docked:
-                self._row.addWidget(self.transfers)
-            self.transfers.show()
-        else:
-            if docked:
-                self._row.removeWidget(self.transfers)
-            self.transfers.setVisible(self._panel_open)
-            # Leave the header clear so the button that opened the panel can close it.
-            self.transfers.setGeometry(root.width() - 328, 74, 328, root.height() - 74)
-            self.transfers.raise_()
+        height = min(520, root.height() - HEADER_HEIGHT - self.dock.height() - 24)
+        self.queue.setGeometry(root.width() - 420 - 24, root.height() - self.dock.height() - height - 12, 420, height)
         self.overlay.setGeometry(root.rect())
         self.toast.place()
 

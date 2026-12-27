@@ -420,6 +420,12 @@ class TransferEngine:
             pass
 
 
+def free_space(drive):
+    from core.demo import demo  # imported late: the demo card is itself made with core tools
+    pretend = demo.space(drive) if demo.owns(drive) else None
+    return pretend[1] if pretend else shutil.disk_usage(drive).free
+
+
 def copy_file(src, dst, drive, cancelled=lambda: False, on_progress=lambda p: None):
     """Copy so that a pulled cable never leaves a half-written file under the real name."""
     if not os.path.isdir(drive):
@@ -427,7 +433,7 @@ def copy_file(src, dst, drive, cancelled=lambda: False, on_progress=lambda p: No
     size = os.path.getsize(src)
     if size > FAT32_MAX:
         raise OSError("This file is over 4 GB, the largest size a Memory Stick can hold.")
-    if shutil.disk_usage(drive).free < size + SPACE_MARGIN:
+    if free_space(drive) < size + SPACE_MARGIN:
         raise OSError(f"Not enough space on the PSP. This file needs {format_size(size)}.")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     part = dst + ".part"

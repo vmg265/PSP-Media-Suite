@@ -86,7 +86,7 @@ def _stream(info, kind):
     )
 
 
-def _run_ffmpeg(args, duration=0.0, on_progress=None, cancelled=None):
+def run_ffmpeg(args, duration=0.0, on_progress=None, cancelled=None):
     """Run FFmpeg, reporting 0..1 progress, and stopping it if cancelled() turns true."""
     cmd = [get_ffmpeg_path(), "-y", "-nostdin", "-v", "error", "-progress", "pipe:1", *args]
     with tempfile.TemporaryFile() as err:
@@ -127,7 +127,7 @@ def convert_audio(src, out_mp3, bitrate=192, on_progress=None, cancelled=None):
     if is_psp_ready_audio(info):
         shutil.copyfile(src, out_mp3)
         return True
-    _run_ffmpeg(
+    run_ffmpeg(
         ["-i", src, "-vn", "-map", "0:a:0", "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame",
          "-b:a", f"{bitrate}k", "-id3v2_version", "3", out_mp3],
         _duration(info), on_progress, cancelled,
@@ -183,7 +183,7 @@ def convert_video(src, out_mp4, quality="standard", fit="fit", on_progress=None,
         shutil.copyfile(src, out_mp4)
         return True
     _, video_kbps, audio_kbps = VIDEO_QUALITIES.get(quality, VIDEO_QUALITIES["standard"])
-    _run_ffmpeg(
+    run_ffmpeg(
         ["-i", src, "-map", "0:v:0", "-map", "0:a:0?",
          "-c:v", "libx264", "-profile:v", "baseline", "-level", "3.0", "-pix_fmt", "yuv420p",
          "-vf", _FIT_FILTERS.get(fit, _FIT_FILTERS["fit"]), "-fpsmax", MAX_FPS,

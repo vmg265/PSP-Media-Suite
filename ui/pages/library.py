@@ -34,16 +34,14 @@ class LibraryPage(Page):
         super().__init__(state, TITLES[kind])
         self.kind = kind
         # Tiles have their own padding, so the grid starts further left to line up with the title.
-        self.body.setContentsMargins(17, 22, 28, 0)
+        self.body.setContentsMargins(23, 6, 28, 0)
         self.header.setContentsMargins(11, 0, 0, 0)
         self.total = label(name="muted")
-        self.header.addSpacing(4)
-        self.header.addWidget(self.total, 1, Qt.AlignmentFlag.AlignBottom)
+        self.header.addSpacing(6)
+        self.header.addWidget(self.total, 1)
 
         self.find = QLineEdit(placeholderText=f"Search {TITLES[kind].lower()}")
         self.find.setClearButtonEnabled(True)
-        self.find.setMinimumWidth(120)
-        self.find.setMaximumWidth(210)
         self.find.textChanged.connect(self.refresh)
         self.sort = QComboBox()
         self.sort.addItems(SORTS)
@@ -99,11 +97,11 @@ class LibraryPage(Page):
         if grid != self.view.grid:  # changed on another page
             self.view.set_grid(grid)
             self._show_layout()
-        self.view.setFocus()
+        self.view.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.total.setVisible(self.width() >= 700)  # the controls need the room more
+        self.find.setFixedWidth(260 if self.width() >= 1100 else 170)
 
     def _library_changed(self, kind):
         if kind == self.kind:
@@ -122,7 +120,7 @@ class LibraryPage(Page):
                                                   self.view.selectionModel().SelectionFlag.Select)
         self._selection_changed()
         size = format_size(sum(f.size for f in files))
-        self.total.setText(f"{count(len(files), self.kind)}, {size}" if files else "")
+        self.total.setText(f"{count(len(files), self.kind)}\n{size}" if files else "")
         self._refresh_empty(files, shown)
 
     def _search_text(self, media):
