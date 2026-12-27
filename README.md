@@ -8,6 +8,26 @@ Telegram Support Group: https://t.me/psp_mediasuite
 <br>
 <br>
 
+## Version 2 (in development)
+
+The desktop app has a new interface and a new transfer engine. An Android app with the same features is next.
+
+![Music library](Screenshot/v2-music.png)
+![Syncing, light theme](Screenshot/v2-sync-light.png)
+
+**New in v2**
+- Your PSP, its free space and an eject button are always in view. Music, videos, photos and playlists each have their own page, as a grid with covers or as a list, with search and sorting.
+- Drop files or whole folders anywhere on the window. Music, videos and photos are recognised and converted for you.
+- The queue shows real progress for each item, can be stopped, retries what failed, and is still there after a restart. Several items are prepared at once.
+- **Photos**: resized for the PSP screen and copied to `PICTURE`.
+- **Backup and restore**: copies only what is missing, never deletes, and can include game saves.
+- Videos that are not widescreen keep their shape instead of being stretched, and quality can be set for each video.
+- MP3s and videos the PSP can already play are copied as they are, and your own music keeps its artist, album and cover.
+- Playlists show songs that are missing, and stay correct when you rename or delete a song.
+- Piano Black and Ceramic White themes, with an accent colour that can follow the PSP menu's colour of the month.
+
+# Earlier versions
+
 **PSP Media Suite 1.8.3**
 <img width="1920" height="1080" alt="Screenshot 2026-10-17 12 44 02 PM" src="https://github.com/user-attachments/assets/1da776a8-8b67-4b6f-b8a3-83a81431f257" />
 
@@ -74,11 +94,11 @@ git clone https://github.com/vmg265/PSP-Media-Suite.git
 cd PSP-Media-Suite
 2. Download FFmpeg for Windows here: https://www.gyan.dev/ffmpeg/builds/. Extract both ffmpeg.exe and ffprobe.exe and place them in the root of your project folder (PSP-Media-Suite).
 3. Install dependencies (Ensure Python 3.10+ is installed):
-pip install pyinstaller "yt-dlp[default,deno]" psutil Pillow requests mutagen
+pip install pyinstaller -r requirements.txt
    Then copy the bundled Deno runtime (needed for YouTube downloads) into the project folder:
 python -c "import deno, shutil; shutil.copy(deno.find_deno_bin(), '.')"
 4. Compile the executable:
-python -m PyInstaller --onefile --windowed --icon=icon.ico --name "PSP-Media-Suite-Win" --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." --add-binary "deno.exe;." --add-data "Icon.png;." --hidden-import PIL._tkinter_finder app.py
+python -m PyInstaller --onefile --windowed --icon=icon.ico --name "PSP-Media-Suite-Win" --add-binary "ffmpeg.exe;." --add-binary "ffprobe.exe;." --add-binary "deno.exe;." --add-data "Icon.png;." --add-data "assets;assets" app.py
 5. After the compilation is done, your .exe will be available in the dist/ folder!
 
 LINUX:
@@ -90,28 +110,31 @@ sudo apt install ffmpeg
 cp $(which ffmpeg) .
 cp $(which ffprobe) .
 3. Install dependencies:
-pip3 install pyinstaller "yt-dlp[default,deno]" psutil Pillow requests mutagen
+pip3 install pyinstaller -r requirements.txt
    Then copy the bundled Deno runtime (needed for YouTube downloads) into the project folder:
 python3 -c "import deno, shutil; shutil.copy(deno.find_deno_bin(), '.')"
 4. Compile the executable:
-python3 -m PyInstaller --onefile --windowed --name "app" --add-binary "ffmpeg:." --add-binary "ffprobe:." --add-binary "deno:." --add-data "Icon.png:." --hidden-import PIL._tkinter_finder app.py
+python3 -m PyInstaller --onefile --windowed --name "app" --add-binary "ffmpeg:." --add-binary "ffprobe:." --add-binary "deno:." --add-data "Icon.png:." --add-data "assets:assets" app.py
 5. After compilation, the app will be available in the dist/ folder. To make it available to your desktop, run:
 cp dist/app . 
 bash install.sh
 
+
+RUN AND TEST WITHOUT COMPILING:
+With FFmpeg installed, `pip install -r requirements.txt pytest`, then `python app.py` starts the app and `python -m pytest tests` runs the tests. The tests use a pretend memory card, so no PSP is needed.
+
+The code is split in two: `core/` does the work and knows nothing about the interface, and `ui/` is the PySide6 (Qt) interface.
 
 # To-do
 - add sd card mount support (done in 1.4p)
 - add music playlist capabilities (done in v1.5p)
 - add a manual upload feature to send already downloaded mp3/mp4s (done in 1.5p)
 - add a local view to see what videos and music is already on the storage device (done in 1.6p)
-- 
-- Add a music library backup and restore function, to transfer your library between devices
-- Add a search bar in media management
-- Add thumbnails and grid view option in media management
-- More adaptable layout
-- Add thumbnail manual upload for existing library of music and videos
-- backup music/video library to computer (existing file aware)- useful for multiple PSP management
-- Resize video before upload (setting button in the queue video items
-- photos upload (new tab)
 - Video Playlists implementation (done)
+- Music library backup and restore, also between PSPs (done in v2)
+- Search bar, thumbnails and grid view in media management (done in v2)
+- More adaptable layout (done in v2)
+- Thumbnail upload for existing music and videos (done in v1.8)
+- Resize options for each video in the queue (done in v2)
+- Photos upload (done in v2)
+- Android app with USB OTG, SD card and Wi-Fi FTP support

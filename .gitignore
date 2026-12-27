@@ -38,3 +38,6 @@ venv/
 .vscode/
 .idea/
 *.code-workspace
+
+# Tests
+.pytest_cache/

@@ -1,201 +1,175 @@
-"""
-Google Material Icon Pack renderer for PSP Media Suite.
-Draws crisp, anti-aliased vector symbols directly with PIL at any size/color,
-with caching for high-performance Tkinter PhotoImages.
-No emojis - 100% clean Google Material icons.
-"""
+"""Icons, drawn from Lucide SVG outlines (ISC licence, https://lucide.dev)."""
 
-import math
-import tkinter as tk
-from PIL import Image, ImageDraw, ImageTk
+from functools import lru_cache
 
-_ICON_CACHE = {}
+from PySide6.QtCore import QByteArray, QRectF, Qt
+from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 
-def render_vector_icon(name, size=24, color='#ffffff'):
-    """Renders a Google Material Symbol as an anti-aliased PIL RGBA Image."""
-    s = size * 4
-    im = Image.new('RGBA', (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    stroke = max(2, int(s * 0.08))
+_SHAPES = {
+    'search': '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+    'music': (
+        '<path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/>'
+        '<circle cx="6" cy="19" r="3"/>'
+    ),
+    'film': (
+        '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 '
+        '12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/>'
+    ),
+    'image': (
+        '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15'
+        '-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>'
+    ),
+    'list-music': (
+        '<path d="M16 5H3"/><path d="M11 12H3"/><path d="M11 19H3"/><path d="M21 16V5"/><circle cx="18" cy="1'
+        '6" r="3"/>'
+    ),
+    'hard-drive': (
+        '<path d="M10 16h.01"/><path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5'
+        '.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M21.946 1'
+        '2.013H2.054"/><path d="M6 16h.01"/>'
+    ),
+    'archive': (
+        '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/>'
+        '<path d="M10 12h4"/>'
+    ),
+    'wifi': (
+        '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><pat'
+        'h d="M8.5 16.429a5 5 0 0 1 7 0"/>'
+    ),
+    'settings': (
+        '<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033'
+        ' 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.65'
+        '9 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.'
+        '35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>'
+    ),
+    'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'trash-2': (
+        '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d='
+        '"M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'
+    ),
+    'pencil': (
+        '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .6'
+        '23.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'
+    ),
+    'folder': (
+        '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 '
+        '0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'
+    ),
+    'folder-open': (
+        '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 '
+        '1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>'
+    ),
+    'refresh-cw': (
+        '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a'
+        '9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'
+    ),
+    'log-out': '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
+    'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+    'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+    'ellipsis': '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    'layout-grid': (
+        '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect'
+        ' width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>'
+    ),
+    'list': (
+        '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/'
+        '><path d="M8 19h13"/>'
+    ),
+    'arrow-down-up': '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
+    'play': '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+    'square': '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+    'circle-alert': (
+        '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="1'
+        '6" y2="16"/>'
+    ),
+    'panel-right': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+    'download': '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+    'upload': '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
+    'link': (
+        '<path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13"/><path d="m13 18-1.5 1.5a5 5 '
+        '0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11"/><path d="m9 15 6-6"/>'
+    ),
+    'copy': (
+        '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2'
+        '-2h10c1.1 0 2 .9 2 2"/>'
+    ),
+    'moon': (
+        '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.2'
+        '15.825-.004.803.401"/>'
+    ),
+    'sun': (
+        '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"'
+        '/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41'
+        ' 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+    ),
+    'sliders-horizontal': (
+        '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><'
+        'path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>'
+    ),
+    'grip-vertical': (
+        '<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx='
+        '"15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>'
+    ),
+    'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
+    'clock': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    'image-plus': (
+        '<path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1'
+        ' 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/>'
+    ),
+    'gamepad-2': (
+        '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y'
+        '1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.5'
+        '9l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.'
+        '344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.01'
+        '7-.151A4 4 0 0 0 17.32 5"/>'
+    ),
+    'external-link': (
+        '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 '
+        '0 1 2-2h6"/>'
+    ),
+    'file-text': (
+        '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 '
+        '8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><pat'
+        'h d="M16 17H8"/>'
+    ),
+    'arrow-up': '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    'arrow-down': '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+    'captions': '<rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4m4 0h2M7 11h2m4 0h4"/>',
+    'usb': (
+        '<circle cx="10" cy="7" r="1"/><circle cx="4" cy="20" r="1"/><path d="M4.7 19.3 19 5"/><path d="m21 3'
+        '-3 1 2 2Z"/><path d="M9.26 7.68 5 12l2 5"/><path d="m10 14 5 2 3.5-3.5"/><path d="m18 12 1-1 1 1-1 1'
+        'Z"/>'
+    ),
+    'minus': '<path d="M5 12h14"/>',
+    'info': '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    'list-plus': '<path d="M16 5H3"/><path d="M11 12H3"/><path d="M16 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>',
+}
 
-    if name == 'menu':
-        for y_rel in [0.28, 0.50, 0.72]:
-            y = int(s * y_rel)
-            d.line([s * 0.18, y, s * 0.82, y], fill=color, width=stroke)
 
-    elif name == 'music_note':
-        stem_x = int(s * 0.65)
-        d.line([stem_x, s * 0.22, stem_x, s * 0.65], fill=color, width=stroke)
-        d.ellipse([s * 0.28, s * 0.52, stem_x + stroke//2, s * 0.78], fill=color)
-        d.polygon([(stem_x - stroke//2, s * 0.22), (s * 0.85, s * 0.32), (s * 0.85, s * 0.44), (stem_x - stroke//2, s * 0.34)], fill=color)
+@lru_cache(maxsize=512)
+def pixmap(name, color, size=18, gap=0, stroke=1.9):
+    """An icon at twice its size, so it stays sharp on high-density screens.
 
-    elif name == 'movie':
-        d.rounded_rectangle([s * 0.15, s * 0.20, s * 0.85, s * 0.80], radius=int(s * 0.08), outline=color, width=stroke)
-        d.line([s * 0.15, s * 0.40, s * 0.85, s * 0.40], fill=color, width=stroke)
-        d.polygon([(s * 0.44, s * 0.48), (s * 0.62, s * 0.60), (s * 0.44, s * 0.72)], fill=color)
-
-    elif name == 'queue_music':
-        for y_rel in [0.28, 0.50, 0.72]:
-            y = int(s * y_rel)
-            d.line([s * 0.15, y, s * 0.58, y], fill=color, width=stroke)
-        stem_x = int(s * 0.80)
-        d.line([stem_x, s * 0.35, stem_x, s * 0.70], fill=color, width=stroke)
-        d.ellipse([s * 0.62, s * 0.62, stem_x + stroke//2, s * 0.82], fill=color)
-        d.line([stem_x - stroke//2, s * 0.35, s * 0.92, s * 0.42], fill=color, width=stroke)
-
-    elif name == 'search':
-        cr = s * 0.28
-        cx, cy = s * 0.42, s * 0.42
-        d.ellipse([cx - cr, cy - cr, cx + cr, cy + cr], outline=color, width=stroke)
-        d.line([cx + cr * 0.7, cy + cr * 0.7, s * 0.86, s * 0.86], fill=color, width=int(stroke * 1.3))
-
-    elif name in ('sync', 'refresh'):
-        d.arc([s * 0.20, s * 0.20, s * 0.80, s * 0.80], start=40, end=320, fill=color, width=stroke)
-        d.polygon([(s * 0.80, s * 0.46), (s * 0.66, s * 0.42), (s * 0.76, s * 0.30)], fill=color)
-
-    elif name == 'folder':
-        d.polygon([(s * 0.15, s * 0.26), (s * 0.44, s * 0.26), (s * 0.52, s * 0.36), (s * 0.85, s * 0.36),
-                   (s * 0.85, s * 0.76), (s * 0.15, s * 0.76)], outline=color, width=stroke)
-
-    elif name == 'image':
-        d.rounded_rectangle([s * 0.16, s * 0.20, s * 0.84, s * 0.80], radius=int(s * 0.08), outline=color, width=stroke)
-        d.ellipse([s * 0.30, s * 0.32, s * 0.44, s * 0.46], fill=color)
-        d.polygon([(s * 0.24, s * 0.72), (s * 0.46, s * 0.48), (s * 0.60, s * 0.62), (s * 0.76, s * 0.44), (s * 0.76, s * 0.72)], fill=color)
-
-    elif name == 'edit':
-        d.polygon([(s * 0.22, s * 0.78), (s * 0.36, s * 0.76), (s * 0.76, s * 0.36), (s * 0.64, s * 0.24), (s * 0.24, s * 0.64)], outline=color, width=stroke)
-        d.line([s * 0.22, s * 0.78, s * 0.30, s * 0.70], fill=color, width=stroke)
-
-    elif name == 'delete':
-        d.line([s * 0.20, s * 0.28, s * 0.80, s * 0.28], fill=color, width=stroke)
-        d.line([s * 0.40, s * 0.20, s * 0.60, s * 0.20], fill=color, width=stroke)
-        d.polygon([(s * 0.28, s * 0.28), (s * 0.72, s * 0.28), (s * 0.68, s * 0.82), (s * 0.32, s * 0.82)], outline=color, width=stroke)
-        d.line([s * 0.42, s * 0.40, s * 0.42, s * 0.70], fill=color, width=stroke//2 + 1)
-        d.line([s * 0.58, s * 0.40, s * 0.58, s * 0.70], fill=color, width=stroke//2 + 1)
-
-    elif name == 'check':
-        d.line([s * 0.22, s * 0.52, s * 0.42, s * 0.74], fill=color, width=int(stroke * 1.4))
-        d.line([s * 0.40, s * 0.74, s * 0.82, s * 0.28], fill=color, width=int(stroke * 1.4))
-
-    elif name == 'close':
-        d.line([s * 0.25, s * 0.25, s * 0.75, s * 0.75], fill=color, width=int(stroke * 1.3))
-        d.line([s * 0.75, s * 0.25, s * 0.25, s * 0.75], fill=color, width=int(stroke * 1.3))
-
-    elif name == 'public':
-        d.ellipse([s * 0.18, s * 0.18, s * 0.82, s * 0.82], outline=color, width=stroke)
-        d.line([s * 0.18, s * 0.50, s * 0.82, s * 0.50], fill=color, width=stroke)
-        d.ellipse([s * 0.34, s * 0.18, s * 0.66, s * 0.82], outline=color, width=stroke)
-
-    elif name == 'stop':
-        d.rounded_rectangle([s * 0.26, s * 0.26, s * 0.74, s * 0.74], radius=int(s * 0.08), fill=color)
-
-    elif name == 'article':
-        d.rounded_rectangle([s * 0.22, s * 0.16, s * 0.78, s * 0.84], radius=int(s * 0.06), outline=color, width=stroke)
-        for y_rel in [0.36, 0.50, 0.64]:
-            y = int(s * y_rel)
-            d.line([s * 0.34, y, s * 0.66, y], fill=color, width=stroke)
-
-    elif name == 'grid_view':
-        gap = int(s * 0.08)
-        sz = int(s * 0.26)
-        r = int(s * 0.04)
-        x0, y0 = int(s * 0.20), int(s * 0.20)
-        d.rounded_rectangle([x0, y0, x0 + sz, y0 + sz], radius=r, fill=color)
-        d.rounded_rectangle([x0 + sz + gap, y0, x0 + sz * 2 + gap, y0 + sz], radius=r, fill=color)
-        d.rounded_rectangle([x0, y0 + sz + gap, x0 + sz, y0 + sz * 2 + gap], radius=r, fill=color)
-        d.rounded_rectangle([x0 + sz + gap, y0 + sz + gap, x0 + sz * 2 + gap, y0 + sz * 2 + gap], radius=r, fill=color)
-
-    elif name == 'view_list':
-        for y_rel in [0.30, 0.50, 0.70]:
-            y = int(s * y_rel)
-            d.ellipse([s * 0.18, y - stroke, s * 0.18 + stroke * 2, y + stroke], fill=color)
-            d.line([s * 0.36, y, s * 0.82, y], fill=color, width=stroke)
-
-    elif name == 'upload':
-        d.line([s * 0.50, s * 0.68, s * 0.50, s * 0.24], fill=color, width=stroke)
-        d.polygon([(s * 0.50, s * 0.20), (s * 0.32, s * 0.38), (s * 0.68, s * 0.38)], fill=color)
-        d.line([s * 0.22, s * 0.80, s * 0.78, s * 0.80], fill=color, width=stroke)
-
-    elif name == 'copy':
-        d.rounded_rectangle([s * 0.32, s * 0.32, s * 0.82, s * 0.82], radius=int(s * 0.06), outline=color, width=stroke)
-        d.polygon([(s * 0.20, s * 0.68), (s * 0.20, s * 0.20), (s * 0.68, s * 0.20)], outline=color, width=stroke)
-
-    elif name == 'settings':
-        d.ellipse([s * 0.35, s * 0.35, s * 0.65, s * 0.65], outline=color, width=stroke)
-        for ang in range(0, 360, 45):
-            rad = math.radians(ang)
-            x0 = s * 0.50 + math.cos(rad) * s * 0.28
-            y0 = s * 0.50 + math.sin(rad) * s * 0.28
-            x1 = s * 0.50 + math.cos(rad) * s * 0.40
-            y1 = s * 0.50 + math.sin(rad) * s * 0.40
-            d.line([x0, y0, x1, y1], fill=color, width=int(stroke * 1.2))
-
-    elif name == 'hourglass':
-        d.polygon([(s * 0.24, s * 0.22), (s * 0.76, s * 0.22), (s * 0.50, s * 0.50)], outline=color, width=stroke)
-        d.polygon([(s * 0.50, s * 0.50), (s * 0.76, s * 0.78), (s * 0.24, s * 0.78)], outline=color, width=stroke)
-
-    elif name == 'info':
-        d.ellipse([s * 0.18, s * 0.18, s * 0.82, s * 0.82], outline=color, width=stroke)
-        d.ellipse([s * 0.45, s * 0.32, s * 0.55, s * 0.42], fill=color)
-        d.line([s * 0.50, s * 0.48, s * 0.50, s * 0.68], fill=color, width=stroke)
-
-    elif name == 'add':
-        d.line([s * 0.50, s * 0.22, s * 0.50, s * 0.78], fill=color, width=stroke)
-        d.line([s * 0.22, s * 0.50, s * 0.78, s * 0.50], fill=color, width=stroke)
-
-    elif name == 'arrow_up':
-        d.line([s * 0.50, s * 0.76, s * 0.50, s * 0.28], fill=color, width=stroke)
-        d.polygon([(s * 0.50, s * 0.20), (s * 0.30, s * 0.42), (s * 0.70, s * 0.42)], fill=color)
-
-    elif name == 'arrow_down':
-        d.line([s * 0.50, s * 0.24, s * 0.50, s * 0.72], fill=color, width=stroke)
-        d.polygon([(s * 0.50, s * 0.80), (s * 0.30, s * 0.58), (s * 0.70, s * 0.58)], fill=color)
-
-    elif name == 'save':
-        d.rounded_rectangle([s * 0.20, s * 0.20, s * 0.80, s * 0.80], radius=int(s * 0.06), outline=color, width=stroke)
-        d.rectangle([s * 0.34, s * 0.20, s * 0.66, s * 0.40], fill=color)
-        d.rectangle([s * 0.30, s * 0.54, s * 0.70, s * 0.80], outline=color, width=max(1, stroke // 2))
-
-    elif name == 'zoom_in':
-        cr = s * 0.26
-        cx, cy = s * 0.40, s * 0.40
-        d.ellipse([cx - cr, cy - cr, cx + cr, cy + cr], outline=color, width=stroke)
-        d.line([cx + cr * 0.7, cy + cr * 0.7, s * 0.84, s * 0.84], fill=color, width=int(stroke * 1.3))
-        d.line([cx - cr * 0.45, cy, cx + cr * 0.45, cy], fill=color, width=stroke)
-        d.line([cx, cy - cr * 0.45, cx, cy + cr * 0.45], fill=color, width=stroke)
-
-    return im.resize((size, size), Image.Resampling.LANCZOS)
-
-def get_icon_photo(name, size=20, color='#ffffff'):
-    """Returns a cached ImageTk.PhotoImage for the requested Google Material Icon."""
-    key = (name, size, color)
-    if key not in _ICON_CACHE:
-        pil_img = render_vector_icon(name, size, color)
-        _ICON_CACHE[key] = ImageTk.PhotoImage(pil_img)
-    return _ICON_CACHE[key]
-
-def create_icon_btn(parent, icon_name, text="", command=None, bg="#27272a", fg="#ffffff",
-                    hover_bg="#3f3f46", font=("Segoe UI", 9), icon_size=16, icon_color=None,
-                    padx=10, pady=5):
+    `gap` adds empty space on the right, for icons that sit beside text.
     """
-    Creates a modern flat button with a Google Material Icon and optional text.
-    Handles hover states and click events cleanly.
-    """
-    ic_col = icon_color or fg
-    photo = get_icon_photo(icon_name, size=icon_size, color=ic_col)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+           f'stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round">{_SHAPES[name]}</svg>')
+    image = QPixmap((size + gap) * 2, size * 2)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    QSvgRenderer(QByteArray(svg.encode())).render(painter, QRectF(0, 0, size * 2, size * 2))
+    painter.end()
+    image.setDevicePixelRatio(2)
+    return image
 
-    compound_mode = "left" if text else "center"
-    btn = tk.Label(
-        parent, image=photo, text=("  " + text) if text else "",
-        compound=compound_mode, font=font, fg=fg, bg=bg,
-        anchor="center", cursor="hand2", padx=padx, pady=pady
-    )
-    btn.image = photo  # keep reference
-    btn._bg = bg
-    btn._hover_bg = hover_bg
 
-    btn.bind("<Enter>", lambda e: btn.config(bg=btn._hover_bg))
-    btn.bind("<Leave>", lambda e: btn.config(bg=btn._bg))
-    if command:
-        btn.bind("<Button-1>", lambda e: command())
-    return btn
+def icon(name, color, size=18, disabled=None, gap=0):
+    result = QIcon(pixmap(name, color, size, gap))
+    if disabled:
+        result.addPixmap(pixmap(name, disabled, size, gap), QIcon.Mode.Disabled)
+    return result

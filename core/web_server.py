@@ -1,377 +1,229 @@
+"""The wireless page: search and download from the PSP's own web browser.
+
+The PSP browser (NetFront) is from 2005, so pages are plain HTML tables with no
+scripts, and progress is shown by reloading the page.
+"""
+
 import os
 import shutil
+import tempfile
 import threading
-import uuid
 import urllib.parse
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from core.config import get_resource_path, clean_filename, format_time
-from core.downloader import search_youtube_paginated, get_best_thumbnail, get_ydl_opts
-from core.transcoder import (
-    get_ffmpeg_path,
-    crop_and_save_cover,
-    crop_and_save_thm,
-    apply_mp3_tags,
-    transcode_video_to_psp,
-    cleanup_temp_files
-)
-import yt_dlp
+import uuid
+from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from core import downloader
+from core.config import clean_filename, format_time
+from core.transfer import make_audio, make_video
+
+PAGE = """<html><head><title>{title}</title>{head}</head>
+<body bgcolor="#101418" text="#ffffff" link="#6cb6ff" vlink="#6cb6ff" style="font-family: sans-serif; font-size: 12px;">
+{body}</body></html>"""
+BUTTON = ('<a href="{href}" style="color: #ffffff; background-color: {color}; padding: 8px; '
+          'text-decoration: none;"><b>&nbsp;{text}&nbsp;</b></a>')
+BACK = '<a href="/">&laquo; New search</a>'
+
 
 class PSPRequestHandler(BaseHTTPRequestHandler):
-    """
-    HTTP Request Handler optimized specifically for the legacy PSP NetFront Browser.
-    Serves simple HTML tables, handles YouTube searches, and queues media conversions.
-    """
-
     def log_message(self, format, *args):
-        # Mute default HTTP request logging to avoid terminal clutter
         pass
 
+    @property
+    def app(self):
+        return self.server.controller
+
     def do_GET(self):
-        server_obj = self.server.controller
-        parsed_url = urllib.parse.urlparse(self.path)
-        path = parsed_url.path
-        query = urllib.parse.parse_qs(parsed_url.query)
+        url = urllib.parse.urlparse(self.path)
+        query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+        routes = {"/": self._home, "/search": self._search, "/dl": self._start,
+                  "/status": self._status, "/serve_file": self._file}
+        try:
+            routes.get(url.path, self._missing)(query)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the PSP gives up on slow pages all the time
+        except Exception as e:
+            self.app.log(f"Wireless page error: {e}")
+            self._page("Error", f"<h2>Something went wrong</h2><p>{escape(downloader.friendly_error(e))}</p>{BACK}")
 
-        if path == "/":
-            self._serve_search_page()
-
-        elif path == "/search":
-            q = query.get('q', [''])[0]
-            page = int(query.get('page', ['1'])[0])
-            if q:
-                server_obj.log(f"[PSP] Search requested: {q} (Page {page})")
-                self._serve_results_page(q, page, server_obj)
-            else:
-                self._serve_search_page()
-
-        elif path == "/dl":
-            dl_type = query.get('type', [''])[0]
-            url = query.get('url', [''])[0]
-            title = query.get('title', ['Unknown Video'])[0]
-            thumb = query.get('thumb', [''])[0]
-
-            task_id = uuid.uuid4().hex[:8]
-            server_obj.web_tasks[task_id] = {
-                'status': 'processing',
-                'title': urllib.parse.unquote_plus(title),
-                'file': None,
-                'thm_file': None,
-                'type': dl_type
-            }
-
-            clean_disp_title = server_obj.web_tasks[task_id]['title'][:30]
-            server_obj.log(f"[PSP] Remote process started: {clean_disp_title}...")
-            threading.Thread(
-                target=server_obj.process_download,
-                args=(task_id, dl_type, url, urllib.parse.unquote_plus(thumb)),
-                daemon=True
-            ).start()
-
-            self.send_response(302)
-            self.send_header('Location', f'/status?id={task_id}')
-            self.end_headers()
-
-        elif path == "/status":
-            task_id = query.get('id', [''])[0]
-            task = server_obj.web_tasks.get(task_id)
-
-            if not task:
-                self._send_html("Task not found.")
-                return
-
-            if task['status'] == 'processing':
-                html = f"""<html>
-                <head>
-                    <title>Processing</title>
-                    <meta http-equiv="refresh" content="5">
-                </head>
-                <body bgcolor="#121212" text="#ffffff" style="font-family: sans-serif; text-align: center; padding-top: 50px;">
-                    <h2 style="color: #f59e0b;">Please Wait</h2>
-                    <p><b>{task['title'][:40]}...</b></p>
-                    <p>Media is being downloaded and converted...</p>
-                    <p><font color="#9ca3af">This page will auto-refresh every 5 seconds.</font></p>
-                </body></html>"""
-                self._send_html(html)
-
-            elif task['status'] == 'done':
-                if task['type'] == 'audio':
-                    html = f"""<html>
-                    <head>
-                        <title>Ready</title>
-                        <meta http-equiv="refresh" content="0;url=/serve_file?id={task_id}">
-                    </head>
-                    <body bgcolor="#121212" text="#ffffff" style="font-family: sans-serif; text-align: center; padding-top: 50px;">
-                        <h2 style="color: #22c55e;">Ready!</h2>
-                        <p>Your file is ready. The download prompt should appear shortly.</p>
-                        <p><a href="/serve_file?id={task_id}" style="color: #3b82f6;">Click here if it doesn't start</a></p>
-                        <br><br><a href="/" style="color: #9ca3af;">&laquo; Back to Search</a>
-                    </body></html>"""
-                else:
-                    thm_btn = ""
-                    if task.get('thm_file'):
-                        thm_btn = f'<br><br><br><a href="/serve_file?id={task_id}&ext=thm" style="color: #ffffff; background-color: #f97316; padding: 10px; text-decoration: none; border-radius: 4px;">2. Download Thumbnail (.thm)</a>'
-
-                    html = f"""<html>
-                    <head><title>Ready</title></head>
-                    <body bgcolor="#121212" text="#ffffff" style="font-family: sans-serif; text-align: center; padding-top: 40px;">
-                        <h2 style="color: #22c55e;">Ready!</h2>
-                        <p>Video processing complete</p>
-                        <p><b>Note:</b> For the PSP to show the video thumbnail, you must download BOTH files below to the VIDEO folder.</p>
-                        <br>
-                        <a href="/serve_file?id={task_id}" style="color: #ffffff; background-color: #3b82f6; padding: 10px; text-decoration: none; border-radius: 4px;">1. Download Video (.mp4)</a>
-                        {thm_btn}
-                        <br><br><br><br><a href="/" style="color: #9ca3af;">&laquo; Back to Search</a>
-                    </body></html>"""
-                self._send_html(html)
-
-            elif task['status'] == 'error':
-                html = """<html>
-                <body bgcolor="#121212" text="#ffffff" style="font-family: sans-serif; text-align: center; padding-top: 50px;">
-                    <h2 style="color: #ef4444;">Error</h2>
-                    <p>Failed to process this item on the PC.</p>
-                    <br><br><a href="/" style="color: #3b82f6;">&laquo; Back to Search</a>
-                </body></html>"""
-                self._send_html(html)
-
-        elif path == "/serve_file":
-            task_id = query.get('id', [''])[0]
-            ext = query.get('ext', [''])[0]
-            task = server_obj.web_tasks.get(task_id)
-
-            if not task:
-                self.send_response(404)
-                self.end_headers()
-                return
-
-            filepath = task.get('thm_file') if ext == 'thm' else task.get('file')
-
-            if not filepath or not os.path.exists(filepath):
-                self.send_response(404)
-                self.end_headers()
-                return
-
-            filename = os.path.basename(filepath)
-            try:
-                with open(filepath, 'rb') as f:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/octet-stream")
-                    self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
-                    self.send_header("Content-Length", str(os.path.getsize(filepath)))
-                    self.end_headers()
-                    try:
-                        shutil.copyfileobj(f, self.wfile)
-                    except Exception as stream_e:
-                        if "Broken pipe" not in str(stream_e) and "Connection reset" not in str(stream_e):
-                            server_obj.log(f"Stream note: {stream_e}")
-            except Exception as e:
-                if "Broken pipe" not in str(e) and "Connection reset" not in str(e):
-                    server_obj.log(f"Error streaming file to PSP: {e}")
-
-    def _send_html(self, html_content):
-        self.send_response(200)
-        self.send_header("Content-type", "text/html; charset=utf-8")
+    def _page(self, title, body, head="", status=200):
+        data = PAGE.format(title=escape(title), head=head, body=body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(html_content.encode('utf-8'))
+        self.wfile.write(data)
 
-    def _serve_search_page(self):
-        html = """<html>
-        <head><title>PSP Media Suite</title></head>
-        <body bgcolor="#121212" text="#ffffff" style="font-family: sans-serif;">
-            <h2 style="color: #3b82f6;">PSP Media Search</h2>
-            <form action="/search" method="get">
-                <input type="text" name="q" size="30" style="padding: 4px;">
-                <input type="submit" value="Search YouTube">
-            </form>
-        </body></html>"""
-        self._send_html(html)
+    def _missing(self, query):
+        self._page("Not found", f"<h2>Page not found</h2>{BACK}", status=404)
 
-    def _serve_results_page(self, query_str, page, server_obj):
-        browser = server_obj.get_browser()
-        display_results = search_youtube_paginated(query_str, page=page, page_size=10, browser=browser)
+    def _home(self, query):
+        self._page("PSP Media Suite", """<h2>PSP Media Suite</h2>
+<p>Search for a song or video to save on this PSP.</p>
+<form action="/search" method="get">
+<input type="text" name="q" size="30"> <input type="submit" value="Search">
+</form>""")
 
-        html = f"""<html>
-        <head><title>Results for {query_str}</title></head>
-        <body bgcolor="#121212" text="#ffffff" style="font-family: sans-serif; font-size: 12px;">
-            <h3>Results for "{query_str}"</h3>
-            <a href="/" style="color: #3b82f6;">&laquo; Back to Search</a>
-            <hr color="#3f3f46">
-            <table width="100%" cellpadding="6" cellspacing="0" border="1" bordercolor="#3f3f46">"""
+    def _search(self, query):
+        text = query.get("q", "").strip()
+        page = max(1, int(query["page"])) if query.get("page", "").isdigit() else 1
+        if not text:
+            return self._home(query)
+        self.app.log(f"PSP searched for “{text}”")
+        per_page = 10
+        found = downloader.search(text, self.app.settings.browser, limit=page * per_page)
+        rows = []
+        for entry in found["entries"][(page - 1) * per_page:]:
+            if entry["is_playlist"]:
+                continue
+            args = urllib.parse.urlencode({k: entry[k] for k in ("url", "title", "artist", "thumb")})
+            links = "<br><br>".join(
+                f'<a href="{escape(f"/dl?type={kind}&{args}")}"><font color="{color}"><b>{label}</b></font></a>'
+                for kind, color, label in (("audio", "#7ee2a8", "Music"), ("video", "#ffb86b", "Video")))
+            about = " · ".join(filter(None, (entry["artist"], format_time(entry["duration"]))))
+            rows.append(f'<tr><td><b>{escape(entry["title"][:60])}</b><br>'
+                        f'<font color="#9aa7b4">{escape(about)}</font></td>'
+                        f'<td width="80" align="center">{links}</td></tr>')
+        table = f'<table width="100%" cellpadding="6" cellspacing="0" border="1" bordercolor="#2b3540">{"".join(rows)}</table>'
+        more = ""
+        if found["more"]:
+            href = escape(f"/search?{urllib.parse.urlencode({'q': text, 'page': page + 1})}")
+            more = f"<p align=\"center\">{BUTTON.format(href=href, color='#2f6fdb', text='More results')}</p>"
+        self._page(text, f"<h3>{escape(text)}</h3>{BACK}<br><br>{table if rows else '<p>Nothing found.</p>'}{more}")
 
-        for r in display_results:
-            vid_id = r.get('id')
-            url = f"https://www.youtube.com/watch?v={vid_id}"
-            title = r.get('title', 'Unknown').replace('"', "'")
-            channel = r.get('uploader', 'Unknown')
-            duration = format_time(r.get('duration', 0))
+    def _start(self, query):
+        kind = "video" if query.get("type") == "video" else "audio"
+        url = query.get("url", "")
+        if urllib.parse.urlparse(url).hostname not in ("www.youtube.com", "youtube.com", "music.youtube.com", "youtu.be"):
+            return self._missing(query)
+        task_id = self.app.begin(kind, url, query.get("title") or "Untitled", query.get("artist", ""), query.get("thumb", ""))
+        self.send_response(302)
+        self.send_header("Location", f"/status?id={task_id}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
-            thumb = r.get('thumbnails', [{'url': ''}])[-1].get('url', '')
+    def _status(self, query):
+        task_id = query.get("id", "")
+        task = self.app.tasks.get(task_id)
+        if not task:
+            return self._missing(query)
+        title = f"<p><b>{escape(task['title'][:60])}</b></p>"
+        if task["status"] == "working":
+            self._page("Please wait", f"<center><h2>Please wait</h2>{title}<p>{escape(task['stage'])}</p>"
+                       '<p><font color="#9aa7b4">This page reloads by itself.</font></p></center>',
+                       head='<meta http-equiv="refresh" content="4">')
+        elif task["status"] == "failed":
+            self._page("Error", f"<center><h2>That did not work</h2>{title}<p>{escape(task['error'])}</p>{BACK}</center>")
+        else:
+            folder = "MUSIC" if task["kind"] == "audio" else "VIDEO"
+            links = [BUTTON.format(href=f"/serve_file?id={task_id}", color="#2f6fdb", text="Save file")]
+            note = f"Save it in the <b>{folder}</b> folder."
+            if task["thm"]:
+                links.append(BUTTON.format(href=f"/serve_file?id={task_id}&amp;ext=thm", color="#b3591f", text="Save thumbnail"))
+                note = "Save both in the <b>VIDEO</b> folder to see the picture in the menu."
+            self._page("Ready", f"<center><h2>Ready</h2>{title}<p>{note}</p><br>{'<br><br><br>'.join(links)}<br><br><br>{BACK}</center>")
 
-            safe_url = urllib.parse.quote(url)
-            safe_title = urllib.parse.quote(title)
-            safe_thumb = urllib.parse.quote(thumb)
+    def _file(self, query):
+        task = self.app.tasks.get(query.get("id", ""))
+        path = task and task["thm" if query.get("ext") == "thm" else "file"]
+        if not path or not os.path.isfile(path):
+            return self._missing(query)
+        name = os.path.basename(path)
+        # Old browsers read the plain name; it has to be ASCII to survive the header.
+        plain = name.encode("ascii", "ignore").decode().strip() or f"PSP{os.path.splitext(name)[1]}"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", f'attachment; filename="{plain}"')
+        self.send_header("Content-Length", str(os.path.getsize(path)))
+        self.end_headers()
+        with open(path, "rb") as f:
+            shutil.copyfileobj(f, self.wfile)
 
-            html += f"""
-            <tr>
-                <td valign="top">
-                    <b>{title[:55]}...</b><br>
-                    <font color="#9ca3af">{channel}  ·  {duration}</font>
-                </td>
-                <td width="110" align="center" valign="middle">
-                    <a href="/dl?type=audio&url={safe_url}&title={safe_title}&thumb={safe_thumb}" style="color: #22c55e; font-weight: bold; text-decoration: none;">[ AUDIO ]</a><br><br>
-                    <a href="/dl?type=video&url={safe_url}&title={safe_title}&thumb={safe_thumb}" style="color: #f97316; font-weight: bold; text-decoration: none;">[ VIDEO ]</a>
-                </td>
-            </tr>"""
 
-        safe_query = urllib.parse.quote_plus(query_str)
-        html += f"""</table>
-        <br>
-        <div align="center" style="padding: 10px;">
-            <a href="/search?q={safe_query}&page={page + 1}" style="color: #ffffff; font-size: 14px; font-weight: bold; background-color: #3b82f6; text-decoration: none; padding: 6px 12px; border: 1px solid #3b82f6;">&nbsp;Load More Results&nbsp;</a>
-        </div>
-        <br>
-        </body></html>"""
-        self._send_html(html)
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows, address reuse would let two programs share the port silently.
+    allow_reuse_address = os.name != "nt"
 
-class PSPServerConfig(HTTPServer):
-    def __init__(self, server_address, RequestHandlerClass, controller):
-        super().__init__(server_address, RequestHandlerClass)
+    def __init__(self, address, controller):
+        super().__init__(address, PSPRequestHandler)
         self.controller = controller
 
+
 class PSPWebServer:
-    """Manages the lifecycle and worker jobs of the embedded PSP web server."""
+    """Starts and stops the wireless page, and prepares the files it offers."""
 
-    def __init__(self, port=8080, log_callback=None, browser_provider=None):
-        self.port = port
-        self.log_callback = log_callback or (lambda msg: None)
-        self.browser_provider = browser_provider or (lambda: "None")
-        self.server = None
-        self.server_thread = None
-        self.web_tasks = {}
+    def __init__(self, settings, on_log=None):
+        self.settings = settings
+        self.log = on_log or (lambda message: None)
+        self.tasks = {}
+        self._server = None
+        self._folder = None
 
-    def log(self, message):
-        self.log_callback(message)
-
-    def get_browser(self):
-        return self.browser_provider()
-
-    def is_running(self):
-        return self.server is not None
+    @property
+    def running(self):
+        return self._server is not None
 
     def start(self):
-        if self.is_running():
+        """Raises OSError when the port is taken."""
+        if self.running:
             return
-        def run():
-            self.server = PSPServerConfig(("0.0.0.0", self.port), PSPRequestHandler, self)
-            self.server.serve_forever()
+        self._server = _Server(("0.0.0.0", self.settings.server_port), self)
+        self._folder = tempfile.TemporaryDirectory(prefix="pspms-web-", ignore_cleanup_errors=True)
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self.log(f"Wireless page started on port {self.port}")
 
-        self.server_thread = threading.Thread(target=run, daemon=True)
-        self.server_thread.start()
+    @property
+    def port(self):
+        return self._server.server_address[1] if self._server else self.settings.server_port
 
     def stop(self):
-        if not self.is_running():
+        if not self.running:
             return
-        def _shutdown():
-            if self.server:
-                self.server.shutdown()
-                self.server.server_close()
-                self.server = None
-        threading.Thread(target=_shutdown, daemon=True).start()
+        server, self._server = self._server, None
+        server.shutdown()
+        server.server_close()
+        self.tasks.clear()
+        self._folder.cleanup()
+        self.log("Wireless page stopped")
 
-    def process_download(self, task_id, dl_type, url, thumb_url):
-        task = self.web_tasks[task_id]
-        clean_title = task['title']
-        clean_name = clean_filename(clean_title, 80)
+    def begin(self, kind, url, title, artist, thumb):
+        task_id = uuid.uuid4().hex[:8]
+        self.tasks[task_id] = {"kind": kind, "title": title, "status": "working", "stage": "Starting",
+                               "file": None, "thm": None, "error": ""}
+        self.log(f"PSP asked for “{title}”")
+        threading.Thread(target=self._prepare, args=(self.tasks[task_id], task_id, url, artist, thumb), daemon=True).start()
+        return task_id
 
-        out_dir = os.path.join(get_resource_path(""), "web_out")
-        os.makedirs(out_dir, exist_ok=True)
+    def _prepare(self, task, task_id, url, artist, thumb):
+        folder = os.path.join(self._folder.name, task_id)
+        s = self.settings
 
-        ff_path = get_ffmpeg_path()
-        raw_dl = f"temp_raw_{task_id}.%(ext)s"
-        browser = self.get_browser()
+        def progress(stage, p):
+            task["stage"] = f"{stage} {int(p * 100)}%"
 
         try:
-            if dl_type == 'audio':
-                opts = get_ydl_opts(
-                    browser=browser,
-                    quiet=True,
-                    extract_flat=False,
-                    format='bestaudio/best',
-                    ffmpeg_location=ff_path,
-                    outtmpl=raw_dl,
-                    nopart=True,
-                    continuedl=False,
-                    postprocessors=[{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3', 'preferredquality': '192'}],
-                    postprocessor_args=['-map_metadata', '-1']
-                )
-
-                self.log("Downloading audio from YouTube...")
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info_dict = ydl.extract_info(url, download=True)
-
-                img = get_best_thumbnail(info_dict, thumb_url)
-                cover_path = f"cover_{task_id}.jpg"
-                if img:
-                    try:
-                        crop_and_save_cover(img, cover_path)
-                    except Exception:
-                        pass
-
-                dl_file = f"temp_raw_{task_id}.mp3"
-                if os.path.exists(dl_file):
-                    apply_mp3_tags(dl_file, clean_title, "YouTube Audio", "PSP Media Suite", cover_path)
-
-                    final_path = os.path.join(out_dir, f"{clean_name}.mp3")
-                    if os.path.exists(final_path):
-                        os.remove(final_path)
-                    shutil.move(dl_file, final_path)
-
-                    task['file'] = final_path
-                    task['status'] = 'done'
-                    self.log(f"[OK] Web Task Ready: {clean_name}.mp3")
-                else:
-                    raise Exception("Audio extraction failed")
-
-            elif dl_type == 'video':
-                opts = get_ydl_opts(
-                    browser=browser,
-                    quiet=True,
-                    extract_flat=False,
-                    format='bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-                    ffmpeg_location=ff_path,
-                    outtmpl=raw_dl,
-                    nopart=True,
-                    continuedl=False
-                )
-
-                self.log("Downloading video from YouTube...")
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    info_dict = ydl.extract_info(url, download=True)
-
-                raw_file = next((f for f in os.listdir(".") if f.startswith(f"temp_raw_{task_id}") and not f.endswith(".mp3")), None)
-                if raw_file:
-                    final_path = os.path.join(out_dir, f"{clean_name}.mp4")
-                    if os.path.exists(final_path):
-                        os.remove(final_path)
-                    transcode_video_to_psp(raw_file, final_path)
-                    task['file'] = final_path
-
-                    img = get_best_thumbnail(info_dict, thumb_url)
-                    if img:
-                        try:
-                            thm_path = os.path.join(out_dir, f"{clean_name}.thm")
-                            crop_and_save_thm(img, thm_path)
-                            task['thm_file'] = thm_path
-                        except Exception as e:
-                            self.log(f".THM Error: {str(e)[:40]}")
-
-                    task['status'] = 'done'
-                    self.log(f"[OK] Web Task Ready: {clean_name}.mp4")
-                else:
-                    raise Exception("Video download failed")
-
+            os.makedirs(folder)
+            name = os.path.join(folder, clean_filename(task["title"], 80))
+            common = {"url": url, "thumb": thumb, "browser": s.browser, "on_progress": progress,
+                      "cancelled": lambda: not self.running}
+            if task["kind"] == "audio":
+                made = make_audio(folder, title=task["title"], artist=artist, bitrate=s.audio_bitrate, **common)
+                os.replace(made, name + ".mp3")
+                task["file"] = name + ".mp3"
+            else:
+                made, thm = make_video(folder, quality=s.video_quality, fit=s.video_fit, **common)
+                os.replace(made, name + ".mp4")
+                if thm:
+                    os.replace(thm, name + ".thm")
+                    task["thm"] = name + ".thm"
+                task["file"] = name + ".mp4"
+            for leftover in os.listdir(folder):
+                if leftover.startswith("source."):
+                    os.remove(os.path.join(folder, leftover))
+            task["status"] = "ready"
+            self.log(f"Ready for the PSP: {task['title']}")
         except Exception as e:
-            self.log(f"[ERROR] Web Processing Error: {e}")
-            task['status'] = 'error'
-
-        finally:
-            cleanup_temp_files(".", task_id=task_id)
+            task["error"] = downloader.friendly_error(e)
+            task["status"] = "failed"
+            self.log(f"Failed for the PSP: {task['title']}: {task['error']}")

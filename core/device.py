@@ -1,6 +1,32 @@
+"""Finding connected PSPs and the standard folders on them."""
+
 import os
 import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+
 import psutil
+
+
+@dataclass(frozen=True)
+class Device:
+    """A PSP, memory card, or folder that media can be copied to."""
+    path: str
+    name: str
+    total: int = 0
+    free: int = 0
+    tag: str = ""        # "Internal" / "Memory Stick" when a PSP Go shows both
+    custom: bool = False
+
+    @property
+    def used(self):
+        return max(0, self.total - self.free)
+
+    @property
+    def label(self):
+        return f"{self.name} ({self.tag})" if self.tag else self.name
+
 
 def _is_psp_folder(path, is_removable_media=False):
     """
@@ -36,11 +62,11 @@ def _is_psp_folder(path, is_removable_media=False):
 
     return False
 
-def scan_psp_drives():
+
+def _find_psp_paths():
     """
     Scans system partitions and common removable storage locations for PSP drives
     (including multi-LUN devices like PSP Go with both Internal Storage and Memory Stick M2).
-    Returns (drives_dict, display_names_list).
     """
     candidate_paths = []
     seen_paths = set()
@@ -110,106 +136,106 @@ def scan_psp_drives():
     except Exception:
         pass
 
-    # Pre-gather capacities to detect multi-volume PSP Go scenarios
-    drives = {}
-    found = []
-    drive_infos = []
+    return [path for path, _ in candidate_paths]
 
-    for path, is_removable in candidate_paths:
-        clean_p = path.rstrip("/\\")
-        base_name = os.path.basename(clean_p) or clean_p
-        total_gb = 0.0
-        free_gb = 0.0
-        try:
-            total, used, free = shutil.disk_usage(path)
-            total_gb = total / (1024 ** 3)
-            free_gb = free / (1024 ** 3)
-        except Exception:
-            pass
-        drive_infos.append({
-            "path": path,
-            "name": base_name,
-            "total_gb": total_gb,
-            "free_gb": free_gb,
-            "is_removable": is_removable
-        })
 
-    # Detect if multiple drives exist (e.g. PSP Go dual internal + M2 card)
-    has_multiple = len(drive_infos) > 1
+def _describe(path, custom=False):
+    clean = path.rstrip("/\\")
+    name = os.path.basename(clean) or clean or path
+    try:
+        total, _, free = shutil.disk_usage(path)
+    except OSError:
+        total = free = 0
+    return Device(path=path, name=name, total=total, free=free, custom=custom)
 
-    for info in drive_infos:
-        path = info["path"]
-        name = info["name"]
-        total_gb = info["total_gb"]
-        free_gb = info["free_gb"]
 
-        size_text = f" ({total_gb:.1f} GB, {free_gb:.1f} GB free)" if total_gb > 0 else ""
+def _storage_tag(device, others):
+    """Tell a PSP Go's 16 GB internal storage apart from its M2 card."""
+    def is_go_internal(d):
+        return 14.2 <= d.total / 1024 ** 3 <= 15.2
 
-        tag = ""
-        if has_multiple:
-            lower_name = name.lower()
-            if "internal" in lower_name or "ef0" in lower_name:
-                tag = " [Internal]"
-            elif "m2" in lower_name or "ms0" in lower_name or "memory" in lower_name:
-                tag = " [Memory Stick]"
-            elif 14.2 <= total_gb <= 15.2 and any(other["total_gb"] < 14.0 or other["total_gb"] > 16.0 for other in drive_infos if other != info):
-                tag = " [PSP Go Internal]"
-            elif any(14.2 <= other["total_gb"] <= 15.2 for other in drive_infos if other != info) and (total_gb < 14.0 or total_gb > 16.0):
-                tag = " [M2 Memory Stick]"
+    name = device.name.lower()
+    if "internal" in name or "ef0" in name:
+        return "Internal"
+    if "m2" in name or "ms0" in name or "memory" in name:
+        return "Memory Stick"
+    if is_go_internal(device) and not any(is_go_internal(o) for o in others):
+        return "Internal"
+    if not is_go_internal(device) and any(is_go_internal(o) for o in others):
+        return "Memory Stick"
+    return ""
 
-        label = f"{name}{size_text}{tag}"
 
-        if label in drives:
-            idx = 2
-            while f"{name} #{idx}{size_text}{tag}" in drives:
-                idx += 1
-            label = f"{name} #{idx}{size_text}{tag}"
+def list_devices(custom_folders=()):
+    """All connected PSP storages, followed by any folders the user added by hand."""
+    found = [_describe(p) for p in _find_psp_paths()]
+    known = {os.path.realpath(d.path) for d in found}
+    if len(found) > 1:
+        found = [
+            Device(d.path, d.name, d.total, d.free, _storage_tag(d, [o for o in found if o is not d]))
+            for d in found
+        ]
+    for folder in custom_folders:
+        if os.path.isdir(folder) and os.path.realpath(folder) not in known:
+            known.add(os.path.realpath(folder))
+            found.append(_describe(folder, custom=True))
+    return found
 
-        drives[label] = path
-        found.append(label)
 
-    return drives, found
+def _existing_dir(parent, name):
+    """`parent/name`, matching the case already on disk (exFAT/ext4 readers vary)."""
+    if not parent:
+        return ""
+    for candidate in (name, name.lower(), name.capitalize()):
+        path = os.path.join(parent, candidate)
+        if os.path.isdir(path):
+            return path
+    return os.path.join(parent, name)
+
 
 def get_music_dir(drive_path):
-    """Returns path to the PSP MUSIC directory (case-insensitive lookup)."""
-    if not drive_path:
-        return ""
-    for candidate in ["MUSIC", "music", "Music"]:
-        p = os.path.join(drive_path, candidate)
-        if os.path.isdir(p):
-            return p
-    return os.path.join(drive_path, "MUSIC")
+    return _existing_dir(drive_path, "MUSIC")
+
 
 def get_video_dir(drive_path):
-    """Returns path to the PSP VIDEO directory (case-insensitive lookup)."""
-    if not drive_path:
-        return ""
-    for candidate in ["VIDEO", "video", "Video"]:
-        p = os.path.join(drive_path, candidate)
-        if os.path.isdir(p):
-            return p
-    return os.path.join(drive_path, "VIDEO")
+    return _existing_dir(drive_path, "VIDEO")
+
+
+def get_photo_dir(drive_path):
+    return _existing_dir(drive_path, "PICTURE")
+
+
+def get_media_dir(drive_path, media_type):
+    return {"audio": get_music_dir, "video": get_video_dir, "photo": get_photo_dir}[media_type](drive_path)
+
 
 def get_playlist_dir(drive_path, media_type="audio"):
-    """Returns path to the PSP PLAYLIST directory for music or video."""
+    """The PSP/PLAYLIST folder for music or video playlists."""
     if not drive_path:
         return ""
-    sub = "MUSIC" if media_type == "audio" else "VIDEO"
-    psp_base = "PSP"
-    for candidate in ["PSP", "psp", "Psp"]:
-        if os.path.isdir(os.path.join(drive_path, candidate)):
-            psp_base = candidate
-            break
-    return os.path.join(drive_path, psp_base, "PLAYLIST", sub)
+    base = _existing_dir(_existing_dir(drive_path, "PSP"), "PLAYLIST")
+    return _existing_dir(base, "MUSIC" if media_type == "audio" else "VIDEO")
 
-def ensure_psp_dirs(drive_path):
-    """Ensures that standard PSP media directories exist."""
-    if not drive_path or not os.path.isdir(drive_path):
-        return
-    try:
-        os.makedirs(get_music_dir(drive_path), exist_ok=True)
-        os.makedirs(get_video_dir(drive_path), exist_ok=True)
-        os.makedirs(get_playlist_dir(drive_path, "audio"), exist_ok=True)
-        os.makedirs(get_playlist_dir(drive_path, "video"), exist_ok=True)
-    except Exception:
-        pass
+
+def eject_device(path):
+    """Flush and unmount a drive so the PSP can be unplugged. Raises on failure."""
+    if sys.platform == "win32":
+        drive = os.path.splitdrive(path)[0]
+        script = (
+            "$s = New-Object -ComObject Shell.Application; "
+            f"$s.Namespace(17).ParseName('{drive}').InvokeVerb('Eject')"
+        )
+        cmd = ["powershell", "-NoProfile", "-Command", script]
+        flags = subprocess.CREATE_NO_WINDOW
+    elif sys.platform == "darwin":
+        cmd, flags = ["diskutil", "eject", path], 0
+    else:
+        os.sync()
+        source = next((p.device for p in psutil.disk_partitions(all=True) if p.mountpoint == path), None)
+        if not source:
+            raise RuntimeError("This folder is not a separate drive, so there is nothing to eject.")
+        cmd = ["udisksctl", "unmount", "-b", source] if shutil.which("udisksctl") else ["umount", path]
+        flags = 0
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=60, creationflags=flags)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "The drive is still in use.")

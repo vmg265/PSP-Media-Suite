@@ -1,0 +1,6 @@
+yt-dlp[default,deno]
+PySide6-Essentials>=6.7
+Pillow>=10
+mutagen
+requests
+psutil
