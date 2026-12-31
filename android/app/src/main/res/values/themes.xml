@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.PspMs" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#4B0B26</item>
+        <item name="android:colorAccent">#FFCB05</item>
+    </style>
+</resources>

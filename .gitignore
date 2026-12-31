@@ -10,8 +10,8 @@ linux_package/
 mac_package/
 artifacts/
 *.zip
-app
-app.exe
+/app
+/app.exe
 
 # Binaries
 ffmpeg
