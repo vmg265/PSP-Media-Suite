@@ -54,7 +54,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val PICK_HINT =
-    if (Build.VERSION.SDK_INT >= 29) "Android asks once. Tap Use this folder at the bottom." else "Android asks once. Pick the drive in the menu on the left, then tap Select."
+    if (Build.VERSION.SDK_INT >= 29) "Android asks once. Tap Use this folder at the bottom." else "Android asks once. Tap Allow."
 
 val Connection.icon get() = when (this) {
     Connection.USB -> R.drawable.ic_usb

@@ -37,6 +37,7 @@ class Finder(private val context: Context) {
 
     fun canUseSdCards() = Build.VERSION.SDK_INT < 30 || runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
 
+    @Suppress("DEPRECATION")
     fun volumes(): List<Volume> = storage.storageVolumes.filter { it.isRemovable && it.state == Environment.MEDIA_MOUNTED }.map {
         val name = it.getDescription(context) ?: "Memory card"
         // Android has no public way to tell them apart, but it always calls USB drives that.
@@ -44,7 +45,8 @@ class Finder(private val context: Context) {
         val folder = if (Build.VERSION.SDK_INT >= 30) it.directory else it.uuid?.let { id -> File("/storage/$id") }
         Volume(
             it.uuid ?: name, name, isUsb, folder?.takeIf { f -> Build.VERSION.SDK_INT >= 30 && canUseSdCards() && f.canWrite() },
-            if (Build.VERSION.SDK_INT >= 29) it.createOpenDocumentTreeIntent() else Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
+            // Android 8 and 9 have a simple yes-or-no question for a whole card; later ones only the file picker.
+            if (Build.VERSION.SDK_INT >= 29) it.createOpenDocumentTreeIntent() else it.createAccessIntent(null) ?: Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
         )
     }
 
