@@ -14,12 +14,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,8 +73,9 @@ fun Dock(model: AppModel, onConnect: () -> Unit, onQueue: () -> Unit) {
             val total = items.sumOf { (if (it.finished || it.status == Status.FAILED) 1f else it.progress).toDouble() }.toFloat() / items.size.coerceAtLeast(1)
             LinearProgressIndicator({ total }, Modifier.fillMaxWidth().height(4.dp), color = Key, trackColor = wave.dockRaised, gapSize = 0.dp, drawStopIndicator = {})
         } else Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).widthIn(max = 320.dp).height(64.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose how to connect", onClick = onConnect)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = if (isShort()) 2.dp else 6.dp, bottom = if (isShort()) 4.dp else 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            val short = isShort()
+            Box(Modifier.weight(1f, fill = !short).then(if (short) Modifier.width(300.dp) else Modifier).height(if (short) 52.dp else 64.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Choose how to connect", onClick = onConnect)) {
                 WavePiece(moving = running)
                 Column(Modifier.padding(horizontal = 12.dp).align(Alignment.CenterStart)) {
                     val current = psp
@@ -87,6 +89,7 @@ fun Dock(model: AppModel, onConnect: () -> Unit, onQueue: () -> Unit) {
                     LinearProgressIndicator({ used }, Modifier.fillMaxWidth().align(Alignment.BottomCenter).height(4.dp), color = Key, trackColor = Color.Black.copy(alpha = .4f), gapSize = 0.dp, drawStopIndicator = {})
                 }
             }
+            if (short) Spacer(Modifier.weight(1f))
             TextButton(onQueue, enabled = items.isNotEmpty()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$left", color = if (items.isEmpty()) wave.dockMuted else Color.White, style = MaterialTheme.typography.displaySmall)
@@ -94,9 +97,9 @@ fun Dock(model: AppModel, onConnect: () -> Unit, onQueue: () -> Unit) {
                 }
             }
             when {
-                running -> MainButton("Stop", R.drawable.ic_square, Modifier.height(54.dp)) { model.engine.stop() }
-                waiting == 0 && failed > 0 -> MainButton("Try again", R.drawable.ic_rotate_ccw, Modifier.height(54.dp), psp != null) { model.sync() }
-                else -> MainButton("Sync", R.drawable.ic_refresh_cw, Modifier.height(54.dp), psp != null && waiting > 0) { model.sync() }
+                running -> MainButton("Stop", R.drawable.ic_square, Modifier.height(if (short) 48.dp else 54.dp)) { model.engine.stop() }
+                waiting == 0 && failed > 0 -> MainButton("Try again", R.drawable.ic_rotate_ccw, Modifier.height(if (short) 48.dp else 54.dp), psp != null) { model.sync() }
+                else -> MainButton("Sync", R.drawable.ic_refresh_cw, Modifier.height(if (short) 48.dp else 54.dp), psp != null && waiting > 0) { model.sync() }
             }
         }
     }
@@ -107,7 +110,7 @@ fun Dock(model: AppModel, onConnect: () -> Unit, onQueue: () -> Unit) {
 private fun WavePiece(moving: Boolean) {
     val palette = wave
     val phase = if (moving) rememberInfiniteTransition(label = "wave").animateFloat(0f, 62.83f, infiniteRepeatable(tween(72_000, easing = LinearEasing)), label = "phase").value else .6f
-    Canvas(Modifier.fillMaxWidth().height(64.dp)) { drawWave(palette, phase, .5f, 1.7f) }
+    Canvas(Modifier.fillMaxSize()) { drawWave(palette, phase, .5f, 1.7f) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -10,7 +10,7 @@ Telegram Support Group: https://t.me/psp_mediasuite
 
 ## Version 2 (in development)
 
-The desktop app has a new interface and a new transfer engine. An Android app with the same features is next.
+The desktop app has a new interface and a new transfer engine, and there is now an Android app with the same look.
 
 ![Music library](Screenshot/v2-music.png)
 ![Syncing, in another month's colour](Screenshot/v2-sync.png)
@@ -25,6 +25,23 @@ The desktop app has a new interface and a new transfer engine. An Android app wi
 - Videos that are not widescreen keep their shape instead of being stretched, and quality can be set for each video.
 - MP3s and videos the PSP can already play are copied as they are, and your own music keeps its artist, album and cover.
 - Playlists show songs that are missing, and stay correct when you rename or delete a song.
+
+## Android app (in development)
+
+<p>
+  <img src="Screenshot/v2-android-music.png" width="24%" alt="Music on Android">
+  <img src="Screenshot/v2-android-connect.png" width="24%" alt="Ways to connect a PSP">
+  <img src="Screenshot/v2-android-playlist.png" width="24%" alt="A playlist">
+</p>
+
+Works on Android 8 and newer, and reaches your PSP in three ways:
+- **USB OTG**: plug the PSP into the phone with an OTG adapter. If Android does not open it by itself, the app can talk to the PSP directly (Memory Sticks over 2 GB).
+- **SD card**: put the PSP's microSD card in the phone. Android 11 and newer ask you to allow "All files access" for this.
+- **Wi-Fi (FTP)**: run an FTP server on a PSP with custom firmware. The app can search your network for it.
+
+You can share videos and playlists from the YouTube app, or files from any app, straight into the queue. Copying goes on in the background with a notification. Playlists, covers, photos, backup and the demo PSP work as on the desktop. The wireless page for the PSP browser is only in the desktop app.
+
+To build it, install Android Studio (or the Android SDK and Java 17 or newer) and run `./gradlew :app:assembleDebug` in the `android` folder. The APKs appear in `android/app/build/outputs/apk/debug`. `./gradlew :app:testDebugUnitTest` runs the tests and needs FFmpeg on the computer.
 
 # Earlier versions
 
@@ -140,4 +157,4 @@ The code is split in two: `core/` does the work and knows nothing about the inte
 - Thumbnail upload for existing music and videos (done in v1.8)
 - Resize options for each video in the queue (done in v2)
 - Photos upload (done in v2)
-- Android app with USB OTG, SD card and Wi-Fi FTP support
+- Android app with USB OTG, SD card and Wi-Fi FTP support (in development)

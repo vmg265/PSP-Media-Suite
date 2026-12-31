@@ -193,9 +193,51 @@ jobs:
           name: PSP-Media-Suite-Mac
           path: PSP-Media-Suite-Mac.zip
 
-  # 6. PUBLISH RELEASE
+  # 6. ANDROID BUILD
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg dosfstools
+
+      - name: Run Tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      # Signed with a debug key that changes with every build, so an update asks to uninstall first.
+      # A release needs a signing key of its own, kept in the repository's secrets.
+      - name: Build APKs
+        run: |
+          ./gradlew :app:assembleDebug
+          mkdir apks
+          cp app/build/outputs/apk/debug/app-arm64-v8a-debug.apk apks/PSP-Media-Suite-Android.apk
+          cp app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk apks/PSP-Media-Suite-Android-32bit.apk
+
+      - name: Upload Android Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PSP-Media-Suite-Android
+          path: android/apks
+
+  # 7. PUBLISH RELEASE
   publish-release:
-    needs: [build-windows, build-linux, build-mac]
+    needs: [build-windows, build-linux, build-mac, build-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -219,6 +261,8 @@ jobs:
             artifacts/PSP-Media-Suite-Windows/PSP-Media-Suite-Win.exe
             artifacts/PSP-Media-Suite-Linux/PSP-Media-Suite-Linux.zip
             artifacts/PSP-Media-Suite-Mac/PSP-Media-Suite-Mac.zip
+            artifacts/PSP-Media-Suite-Android/PSP-Media-Suite-Android.apk
+            artifacts/PSP-Media-Suite-Android/PSP-Media-Suite-Android-32bit.apk
             Installation_instructions.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

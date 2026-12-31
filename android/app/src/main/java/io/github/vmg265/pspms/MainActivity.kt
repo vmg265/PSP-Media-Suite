@@ -82,6 +82,7 @@ import io.github.vmg265.pspms.ui.QueueSheet
 import io.github.vmg265.pspms.ui.SettingsScreen
 import io.github.vmg265.pspms.ui.WaveBackground
 import io.github.vmg265.pspms.ui.WaveTheme
+import io.github.vmg265.pspms.ui.isShort
 import kotlinx.coroutines.launch
 
 enum class Page(val label: String, val icon: Int) {
@@ -129,6 +130,10 @@ fun AppScreen(model: AppModel) {
     val snackbar = remember { SnackbarHostState() }
     var connecting by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
+    var openDeveloper by remember { mutableStateOf(false) }
+    LaunchedEffect(openDeveloper, settings.developer) { // only once the page has been added
+        if (openDeveloper && settings.developer) { openDeveloper = false; pager.scrollToPage(Page.DEVELOPER.ordinal) }
+    }
 
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) model.queueFiles(it) }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -148,7 +153,7 @@ fun AppScreen(model: AppModel) {
                         pages, pager.currentPage, Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
                         onUnlock = {
                             if (!settings.developer) { model.change { it.copy(developer = true) }; model.say("Developer mode is on") }
-                            scope.launch { pager.scrollToPage(Page.DEVELOPER.ordinal) }
+                            openDeveloper = true
                         },
                         onCount = { if (!settings.developer) model.say("$it more ${if (it == 1) "tap" else "taps"} to turn on developer mode") },
                     ) { scope.launch { pager.animateScrollToPage(it) } }
@@ -183,6 +188,7 @@ private fun Crossbar(pages: List<Page>, selected: Int, modifier: Modifier, onUnl
     val cell = 78.dp
     val logo = 48.dp + Edge
     val density = LocalDensity.current
+    val short = isShort()
     var taps by remember { mutableStateOf(0 to 0L) }
     LaunchedEffect(selected, scroll.maxValue) {
         // Keeps the chosen icon second from the left, with the one before it still in reach.
@@ -201,16 +207,16 @@ private fun Crossbar(pages: List<Page>, selected: Int, modifier: Modifier, onUnl
         Spacer(Modifier.width(4.dp))
         pages.forEachIndexed { n, page ->
             val on = n == selected
-            val size by animateDpAsState(if (on) 40.dp else 27.dp, label = "size")
+            val size by animateDpAsState(if (on) (if (short) 28.dp else 40.dp) else if (short) 22.dp else 27.dp, label = "size")
             val bar by animateDpAsState(if (on) 30.dp else 0.dp, label = "bar")
             val strength by animateFloatAsState(if (on) 1f else .8f, label = "strength")
             Column(
-                Modifier.width(cell).height(94.dp).clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.Tab) { onPick(n) }.alpha(strength),
+                Modifier.width(cell).height(if (short) 64.dp else 94.dp).clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.Tab) { onPick(n) }.alpha(strength),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Box(Modifier.height(56.dp), Alignment.Center) { Glyph(page.icon, size = size) }
+                Box(Modifier.height(if (short) 32.dp else 56.dp), Alignment.Center) { Glyph(page.icon, size = size) }
                 Text(page.label, style = if (on) MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodySmall, maxLines = 1)
-                Box(Modifier.padding(top = 5.dp).size(bar, 4.dp).background(Key, RoundedCornerShape(2.dp)))
+                Box(Modifier.padding(top = if (short) 3.dp else 5.dp).size(bar, 4.dp).background(Key, RoundedCornerShape(2.dp)))
             }
         }
     }

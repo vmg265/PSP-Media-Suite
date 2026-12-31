@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -98,10 +99,14 @@ fun Picture(bitmap: Bitmap?, @DrawableRes placeholder: Int, modifier: Modifier, 
     }
 }
 
+/** True on a phone on its side, where height is precious. */
+@Composable
+fun isShort() = LocalConfiguration.current.screenHeightDp < 480
+
 @Composable
 fun PageTitle(title: String, about: String = "", actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = 4.dp, bottom = 10.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.displayLarge, maxLines = 1)
+    Row(Modifier.fillMaxWidth().padding(start = Edge, end = 8.dp, top = if (isShort()) 0.dp else 4.dp, bottom = if (isShort()) 4.dp else 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.semantics { heading() }, style = if (isShort()) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge, maxLines = 1)
         Text(about, Modifier.weight(1f).padding(horizontal = 12.dp), wave.muted, style = MaterialTheme.typography.bodySmall)
         actions()
     }

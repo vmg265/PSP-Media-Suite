@@ -35,7 +35,7 @@ class Finder(private val context: Context) {
     private val usb = context.getSystemService(UsbManager::class.java)
     private val storage = context.getSystemService(StorageManager::class.java)
 
-    fun canUseSdCards() = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
+    fun canUseSdCards() = Build.VERSION.SDK_INT < 30 || runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
 
     fun volumes(): List<Volume> = storage.storageVolumes.filter { it.isRemovable && it.state == Environment.MEDIA_MOUNTED }.map {
         val name = it.getDescription(context) ?: "Memory card"
