@@ -34,8 +34,7 @@ class YouTube(private val context: Context, private val log: (String) -> Unit = 
     private fun engine(): YoutubeDL {
         val engine = YoutubeDL.getInstance()
         if (!ready) {
-            engine.init(context)
-            com.yausername.ffmpeg.FFmpeg.getInstance().init(context)
+            Ffmpeg.prepare(context)
             ready = true
         }
         return engine

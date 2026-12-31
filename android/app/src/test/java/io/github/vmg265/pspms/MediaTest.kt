@@ -119,6 +119,15 @@ class MediaTest {
         assertEquals(160 to 120, thm.width to thm.height)
     }
 
+    @Test fun `full-range video from a phone gets the range the PSP expects`() {
+        val source = make("phone.mp4", "-f", "lavfi", "-i", "color=white:s=640x480:d=1", "-vf", "scale=out_range=pc", "-pix_fmt", "yuvj420p", "-color_range", "pc")
+        engine().sync(local(source, Kind.VIDEO))
+        val made = ffmpeg.probe(File(card, "VIDEO/phone.mp4"))
+        assertTrue(made.isPspVideo)
+        assertTrue(made.video!!.optString("color_range") != "pc") // standard range is often left unmarked
+        assertTrue(Color.luminance(Converter(ffmpeg).frame(File(card, "VIDEO/phone.mp4"), folder.root)!!.getPixel(240, 136)) > .9)
+    }
+
     @Test fun `existing files follow the setting`() {
         val song = mp3()
         for ((existing, status, names) in listOf(

@@ -3,6 +3,7 @@ package io.github.vmg265.pspms
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,7 +51,9 @@ class DeviceTest {
         instrumentation.runOnMainSync { model.sync() }
         wait("the notification", 60) { !model.engine.running.value || context.getSystemService(NotificationManager::class.java).activeNotifications.isNotEmpty() }
         assertTrue("copying shows a notification", model.engine.running.value)
-        wait("the sync") { !model.engine.running.value }
+        // Copying has to go on while the user does something else.
+        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        wait("the sync", 1500) { !model.engine.running.value }
 
         assertEquals("Not a readable media file.", model.engine.items.value.single { it.status == Status.FAILED }.error)
         assertEquals(3, model.engine.items.value.count { it.finished })
@@ -84,27 +87,28 @@ class DeviceTest {
         library.playlists.delete(Kind.AUDIO, "Test list")
         storage.delete("VIDEO/Movie.thm")
         assertEquals(0, storage.list("MUSIC").size + storage.list("VIDEO").size)
+        if (storage.connection != Connection.FTP) assertTrue(storage.space()!!.free > 0)
     }
 
     /** Needs a memory card, such as: adb shell sm set-virtual-disk true, then sm partition disk:… public */
     @Test fun sdCardIsReachedDirectly() {
         val card = model.finder.volumes().firstOrNull { !it.isUsb }
         assumeTrue("a memory card is needed", card?.folder != null)
-        val storage = FileStorage(card!!.folder!!, "test", card.name, Connection.SD_CARD)
-        checkStorage(storage)
-        assertTrue(storage.space()!!.free > 0)
+        checkStorage(FileStorage(card!!.folder!!, "test", card.name, Connection.SD_CARD))
     }
 
-    /** The way USB OTG drives are reached. Uses the same card through Android's document provider. */
+    /**
+     * The way USB OTG drives are reached. Connect the card in the app first, so that it has access;
+     * from Android 10 on, the test can also give itself access.
+     */
     @Test fun documentProviderWorksLikeAPsp() {
+        val granted = context.contentResolver.persistedUriPermissions.firstOrNull { it.isWritePermission && DocumentsContract.isTreeUri(it.uri) }?.uri
+        if (granted != null) return checkStorage(SafStorage(context, granted, "Card", Connection.USB))
         val card = model.finder.volumes().firstOrNull()
-        assumeTrue("a memory card is needed", card != null)
+        assumeTrue("a memory card is needed", card != null && Build.VERSION.SDK_INT >= 29)
         instrumentation.uiAutomation.adoptShellPermissionIdentity()
         try {
-            val tree = DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "${card!!.id}:")
-            val storage = SafStorage(context, tree, card.name, Connection.USB)
-            checkStorage(storage)
-            assertTrue(storage.space()!!.free > 0)
+            checkStorage(SafStorage(context, DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "${card!!.id}:"), card.name, Connection.USB))
         } finally {
             instrumentation.uiAutomation.dropShellPermissionIdentity()
         }

@@ -29,11 +29,12 @@ VIDEO_FITS = {
     "fill": "Fill (crop edges)",
     "stretch": "Stretch",
 }
+# out_range: phones often record full-range colour, which the PSP would show with the wrong contrast.
 _FIT_FILTERS = {
-    "fit": "scale=480:272:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+    "fit": "scale=480:272:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv,"
            "pad=480:272:(ow-iw)/2:(oh-ih)/2,setsar=1",
-    "fill": "scale=480:272:force_original_aspect_ratio=increase,crop=480:272,setsar=1",
-    "stretch": "scale=480:272,setsar=1",
+    "fill": "scale=480:272:force_original_aspect_ratio=increase:out_range=tv,crop=480:272,setsar=1",
+    "stretch": "scale=480:272:out_range=tv,setsar=1",
 }
 
 
@@ -185,7 +186,7 @@ def convert_video(src, out_mp4, quality="standard", fit="fit", on_progress=None,
     _, video_kbps, audio_kbps = VIDEO_QUALITIES.get(quality, VIDEO_QUALITIES["standard"])
     run_ffmpeg(
         ["-i", src, "-map", "0:v:0", "-map", "0:a:0?",
-         "-c:v", "libx264", "-profile:v", "baseline", "-level", "3.0", "-pix_fmt", "yuv420p",
+         "-c:v", "libx264", "-profile:v", "baseline", "-level", "3.0", "-pix_fmt", "yuv420p", "-color_range", "tv",
          "-vf", _FIT_FILTERS.get(fit, _FIT_FILTERS["fit"]), "-fpsmax", MAX_FPS,
          "-b:v", f"{video_kbps}k", "-maxrate", f"{video_kbps * 2}k", "-bufsize", f"{video_kbps * 4}k",
          "-c:a", "aac", "-ac", "2", "-b:a", f"{audio_kbps}k", "-ar", "48000",

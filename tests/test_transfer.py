@@ -8,7 +8,8 @@ from PIL import Image
 
 from core import downloader, transfer
 from core.media_manager import read_playlist, read_tags
-from core.transcoder import probe
+from core.transcoder import convert_video, grab_frame, is_psp_ready_video, probe
+from conftest import ffmpeg
 from core.transfer import DONE, FAILED, QUEUED, SKIPPED, TransferEngine, TransferItem, item_from_file
 
 
@@ -58,11 +59,21 @@ def test_video_meets_psp_limits_and_keeps_its_shape(engine, drive, samples):
     num, den = map(int, v["avg_frame_rate"].split("/"))
     assert num / den < 30
     # 4:3 on a 16:9 screen: the edges are black bars instead of a stretched picture.
-    from core.transcoder import grab_frame
     frame = grab_frame(out).convert("L")
     assert frame.crop((0, 0, 50, 272)).getextrema()[1] < 40
     assert frame.crop((100, 0, 380, 272)).getextrema()[1] > 150
     assert Image.open(drive / "VIDEO" / "square60.thm").size == (160, 120)
+
+
+@pytest.mark.parametrize("fit", ["fit", "fill", "stretch"])
+def test_full_range_phone_video_gets_standard_range(tmp_path, fit):
+    source, made = tmp_path / "phone.mp4", str(tmp_path / "out.mp4")
+    ffmpeg("-f", "lavfi", "-i", "color=white:s=640x480:d=1", "-vf", "scale=out_range=pc", "-pix_fmt", "yuvj420p", "-color_range", "pc", source)
+    convert_video(str(source), made, fit=fit)
+    info = probe(made)
+    assert info["streams"][0]["pix_fmt"] == "yuv420p" and info["streams"][0].get("color_range") != "pc"
+    assert is_psp_ready_video(info)
+    assert min(grab_frame(made).convert("RGB").getpixel((240, 136))) > 245  # white is still white
 
 
 def test_photo_is_resized_upright(engine, drive, samples):

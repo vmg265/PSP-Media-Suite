@@ -9,10 +9,11 @@ enum class VideoQuality(val label: String, val video: Int, val audio: Int) {
     COMPACT("Compact", 512, 96), STANDARD("Standard", 768, 128), HIGH("High", 1500, 128),
 }
 
+/** out_range: phones often record full-range colour, which the PSP would show with the wrong contrast. */
 enum class VideoFit(val label: String, val filter: String) {
-    FIT("Fit (black bars)", "scale=480:272:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=480:272:(ow-iw)/2:(oh-ih)/2,setsar=1"),
-    FILL("Fill (crop edges)", "scale=480:272:force_original_aspect_ratio=increase,crop=480:272,setsar=1"),
-    STRETCH("Stretch", "scale=480:272,setsar=1"),
+    FIT("Fit (black bars)", "scale=480:272:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv,pad=480:272:(ow-iw)/2:(oh-ih)/2,setsar=1"),
+    FILL("Fill (crop edges)", "scale=480:272:force_original_aspect_ratio=increase:out_range=tv,crop=480:272,setsar=1"),
+    STRETCH("Stretch", "scale=480:272:out_range=tv,setsar=1"),
 }
 
 /** Makes PSP-ready files. The settings match the desktop app's core/transcoder.py. */
@@ -50,7 +51,7 @@ class Converter(private val ffmpeg: Ffmpeg) {
         }
         ffmpeg.run(
             listOf("-i", source.path, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-profile:v", "baseline", "-level", "3.0",
-                "-preset", "veryfast", "-pix_fmt", "yuv420p", "-vf", fit.filter, "-fpsmax", "30000/1001",
+                "-preset", "veryfast", "-pix_fmt", "yuv420p", "-color_range", "tv", "-vf", fit.filter, "-fpsmax", "30000/1001",
                 "-b:v", "${quality.video}k", "-maxrate", "${quality.video * 2}k", "-bufsize", "${quality.video * 4}k",
                 "-c:a", "aac", "-ac", "2", "-b:a", "${quality.audio}k", "-ar", "48000", "-movflags", "+faststart", target.path),
             target.parentFile!!, info.seconds, cancelled, onProgress,

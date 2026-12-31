@@ -109,8 +109,9 @@ fun Dock(model: AppModel, onConnect: () -> Unit, onQueue: () -> Unit) {
 @Composable
 private fun WavePiece(moving: Boolean) {
     val palette = wave
-    val phase = if (moving) rememberInfiniteTransition(label = "wave").animateFloat(0f, 62.83f, infiniteRepeatable(tween(72_000, easing = LinearEasing)), label = "phase").value else .6f
-    Canvas(Modifier.fillMaxSize()) { drawWave(palette, phase, .5f, 1.7f) }
+    // Reading the phase only while drawing means each frame repaints this canvas and nothing else.
+    val phase = if (moving) rememberInfiniteTransition(label = "wave").animateFloat(0f, 62.83f, infiniteRepeatable(tween(72_000, easing = LinearEasing)), label = "phase") else null
+    Canvas(Modifier.fillMaxSize()) { drawWave(palette, phase?.value ?: .6f, .5f, 1.7f) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

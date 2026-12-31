@@ -71,7 +71,9 @@ class Ffmpeg(private val ffmpeg: String, private val ffprobe: String, private va
 
     companion object {
         /** Unpacks FFmpeg on first use and finds out where Android put it. */
+        @Synchronized
         fun prepare(context: Context): Ffmpeg {
+            YoutubeDL.getInstance().init(context) // unpacks libraries that FFmpeg needs as well
             FFmpeg.getInstance().init(context)
             val programs = context.applicationInfo.nativeLibraryDir
             val packages = File(context.noBackupFilesDir, "${YoutubeDL.baseName}/packages")

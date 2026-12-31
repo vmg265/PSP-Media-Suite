@@ -53,6 +53,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val PICK_HINT =
+    if (Build.VERSION.SDK_INT >= 29) "Android asks once. Tap Use this folder at the bottom." else "Android asks once. Pick the drive in the menu on the left, then tap Select."
+
 val Connection.icon get() = when (this) {
     Connection.USB -> R.drawable.ic_usb
     Connection.SD_CARD -> R.drawable.ic_memory_stick
@@ -113,7 +116,7 @@ fun ConnectSheet(model: AppModel, onClose: () -> Unit) {
                 if (drives.isEmpty() && !usbPlugged) Note("Plug the PSP into the phone with an OTG adapter. On the PSP, choose Settings → USB Connection.")
                 drives.forEach { drive ->
                     MainButton("Open ${drive.name}", R.drawable.ic_usb, enabled = connecting == null) { drive.folder?.let { model.connectCard(it, drive.name, isUsb = true) } ?: pick(drive) }
-                    if (drive.folder == null) Note("Android asks once. Tap Use this folder at the bottom.")
+                    if (drive.folder == null) Note(PICK_HINT)
                 }
                 if (usbPlugged && drives.isEmpty()) Note("Something is plugged in, but Android has not opened it. The app can talk to the PSP directly instead.")
                 if (usbPlugged) (if (drives.isEmpty()) MainButton("Connect directly", R.drawable.ic_usb, enabled = connecting == null) { model.connectUsb() } else QuietButton("Connect directly instead", enabled = connecting == null) { model.connectUsb() })
@@ -132,7 +135,10 @@ fun ConnectSheet(model: AppModel, onClose: () -> Unit) {
                                 runCatching { context.startActivity(own) }.onFailure { context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
                             }
                         }
-                        else -> MainButton("Open ${card.name}", R.drawable.ic_memory_stick, enabled = connecting == null) { pick(card) }
+                        else -> {
+                            MainButton("Open ${card.name}", R.drawable.ic_memory_stick, enabled = connecting == null) { pick(card) }
+                            Note(PICK_HINT)
+                        }
                     }
                 }
             }
