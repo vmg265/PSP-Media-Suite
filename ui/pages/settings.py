@@ -13,7 +13,7 @@ from ui.nav import SettingsLinks
 from ui.pages.base import Page
 from ui.scale import HBox, sized
 from ui.state import run_async
-from ui.theme import COLOURS, ground_colors, px, theme
+from ui.theme import COLOURS, accent_colors, ground_colors, px, theme
 from ui.widgets import Button, Card, Dialog, label
 
 REPO = "https://github.com/vmg265/PSP-Media-Suite"
@@ -38,13 +38,14 @@ class Swatch(QAbstractButton):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(ground_colors(self.key)[0]).lighter(145))
-        p.drawEllipse(self.rect().adjusted(6, 6, -6, -6))
+        p.setPen(QPen(QColor(accent_colors(self.key)[0]), px(2)))
+        p.setBrush(QColor(ground_colors(self.key)[0]))
+        inset = px(6)
+        p.drawEllipse(self.rect().adjusted(inset, inset, -inset, -inset))
         if self.isChecked() or self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.setPen(QPen(QColor(theme.text if self.isChecked() else theme.muted), 2))
-            p.drawEllipse(self.rect().adjusted(2, 2, -2, -2))
+            p.drawEllipse(self.rect().adjusted(2, 2, -3, -3))
 
 
 class VersionButton(Button):

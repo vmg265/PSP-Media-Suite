@@ -1,7 +1,7 @@
 """Colours, fonts and the style sheet.
 
-One flat colour fills the window: the one the PSP wears each month, or one you
-pick. Every other colour is a darker or lighter step of it, so they always match.
+One flat pastel fills the window: the colour the PSP wears each month, or one you
+pick. Text and every other colour are darker steps of it, so they always match.
 """
 
 import datetime
@@ -55,7 +55,7 @@ def contrast(a, b):
 def _shade(hue, saturation, wanted):
     """The colour of this hue with a given brightness to the eye.
 
-    Yellow and blue of equal lightness look nothing alike, so white text would be
+    Yellow and blue of equal lightness look nothing alike, so the same text would be
     readable on one and lost on the other. Matching luminance keeps every month legible.
     """
     low, high = 0.0, 1.0
@@ -69,16 +69,23 @@ def _shade(hue, saturation, wanted):
 
 
 def ground_colors(name):
-    """(ground, deep, dark) flat colours: the window, what sits on it, and the bar along the bottom."""
+    """(ground, deep, deeper) pastels: the window, what sits on it, and that under the pointer."""
     _, hue, saturation = COLOURS[name]
-    return _shade(hue, saturation, 0.105), _shade(hue, saturation, 0.055), _shade(hue, saturation * 0.85, 0.008)
+    saturation = 0.34 + 0.24 * saturation
+    return _shade(hue, saturation, 0.8), _shade(hue, saturation, 0.66), _shade(hue, saturation, 0.55)
+
+
+def ink_colors(name):
+    """(text, muted): nearly black, and a softer step for what matters less."""
+    _, hue, saturation = COLOURS[name]
+    return _shade(hue, saturation * 0.8, 0.012), _shade(hue, saturation * 0.7, 0.05)
 
 
 def accent_colors(name):
-    """(normal, hovered) accent: the background's own hue, light enough to stand out on it."""
+    """(normal, hovered) accent: the background's own hue at full strength."""
     _, hue, saturation = COLOURS[name]
-    saturation = 0.45 + 0.35 * saturation  # never so grey that it looks like plain text, never neon
-    return _shade(hue, saturation, 0.66), _shade(hue, saturation, 0.8)
+    saturation = max(0.35, saturation)
+    return _shade(hue, saturation, 0.085), _shade(hue, saturation, 0.05)
 
 
 class _Theme(QObject):
@@ -100,18 +107,19 @@ class _Theme(QObject):
         """Wear one of COLOURS; anything else means the colour of the month."""
         if colour not in COLOURS:
             colour = list(COLOURS)[datetime.date.today().month - 1]
-        ground, deep, dark = ground_colors(colour)
+        ground, deep, deeper = ground_colors(colour)
+        text, muted = ink_colors(colour)
         accent, accent_hover = accent_colors(colour)
         c = {
-            "bg": ground, "deep": deep, "deeper": mix(deep, dark, 0.45), "line": mix(ground, "#ffffff", 0.3),
-            "text": "#ffffff", "muted": mix(ground, "#ffffff", 0.86), "good": "#c3f7cf", "bad": "#ffd2c8",
-            "accent": accent, "accent_hover": accent_hover, "on_accent": dark, "focus": "#ffffff",
-            "dark": dark, "dark_raised": mix(dark, "#ffffff", 0.14), "dark_muted": mix(dark, "#ffffff", 0.72),
+            "bg": ground, "deep": deep, "deeper": deeper, "text": text, "muted": muted,
+            "faint": mix(text, deep, 0.5),  # for what cannot be used right now
+            "panel": mix(ground, "#ffffff", 0.75),  # menus and messages, which float above the rest
+            "good": "#0d5226", "bad": "#96140d",
+            "accent": accent, "accent_hover": accent_hover, "on_accent": "#ffffff", "focus": text,
         }
         self.colors = c
         if notify:
             self.changed.emit()
-
 
     def set_scale(self, scale):
         """How much larger than written everything is drawn. See ui.scale."""
@@ -177,7 +185,7 @@ QWidget {{ color: {c['text']}; font-size: 15px; }}
 #root, QDialog {{ background: {c['bg']}; }}
 #page, #side {{ background: transparent; }}
 #card {{ background: {c['deep']}; border-radius: 14px; }}
-#toast {{ background: {c['dark']}; border-radius: 14px; }}
+#toast {{ background: {c['panel']}; border-radius: 14px; }}
 #lead {{ font-size: 18px; }}
 #heading {{ font-size: 20px; font-weight: 700; }}
 #name {{ font-size: 26px; font-weight: 700; }}
@@ -187,63 +195,62 @@ QWidget {{ color: {c['text']}; font-size: 15px; }}
 #good {{ color: {c['good']}; font-weight: 600; }}
 #bad {{ color: {c['bad']}; font-size: 14px; }}
 #address {{ font-family: "Google Sans Flex Condensed"; font-size: 46px; font-weight: 700; }}
-QToolTip {{ background: {c['dark']}; color: {c['text']}; border: none; padding: 6px 9px; }}
+QToolTip {{ background: {c['panel']}; color: {c['text']}; border: none; padding: 6px 9px; }}
 
 QPushButton {{ {_pill(40, 18)} background: {c['deep']}; font-weight: 600; }}
 QPushButton:hover {{ background: {c['deeper']}; }}
 QPushButton:focus {{ border-color: {c['focus']}; }}
-QPushButton:disabled {{ color: {mix(c['deep'], '#ffffff', 0.55)}; }}
+QPushButton:disabled {{ color: {c['faint']}; }}
 QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
-QPushButton#primary:disabled {{ background: {c['deep']}; color: {mix(c['deep'], '#ffffff', 0.55)}; }}
-QPushButton#danger {{ background: #ffffff; color: #a3121f; font-weight: 700; }}
-QPushButton#white {{ background: #ffffff; color: {c['dark']}; }}
-QPushButton#white:hover {{ background: {c['accent']}; }}
-QPushButton#white:focus {{ border-color: {c['dark']}; }}
-QPushButton#white:disabled {{ background: {c['deep']}; color: #ffffff; }}
+QPushButton#primary:disabled {{ background: {c['deep']}; color: {c['faint']}; }}
+QPushButton#danger {{ background: #b3161f; color: #ffffff; font-weight: 700; }}
+QPushButton#danger:hover {{ background: #8f0f17; }}
+QPushButton#white {{ background: #ffffff; }}
+QPushButton#white:hover {{ background: {c['accent']}; color: {c['on_accent']}; }}
+QPushButton#white:disabled {{ background: {c['deep']}; color: {c['muted']}; }}
 QPushButton#link {{ {_pill(36, 0)} background: transparent; text-align: left; }}
 QPushButton#link:hover {{ text-decoration: underline; }}
 QPushButton#icononly {{ {_pill(40, 0)} min-width: {px(40) - 4}PX; max-width: {px(40) - 4}PX; background: transparent; }}
 QPushButton#icononly:hover {{ background: {c['deep']}; }}
 QPushButton#insearch {{ {_pill(42, 0)} min-width: {px(42) - 4}PX; max-width: {px(42) - 4}PX; background: transparent; }}
-QPushButton#insearch:hover {{ background: {c['accent']}; }}
+QPushButton#insearch:hover {{ background: {c['bg']}; }}
 QPushButton::menu-indicator {{ image: none; width: 0; }}
 QPushButton#nav {{ {_pill(44, 19)} background: transparent; font-size: 19px; }}
 QPushButton#nav:hover {{ background: {c['deep']}; }}
-QPushButton#nav:checked {{ background: #ffffff; color: {c['dark']}; }}
-QPushButton#nav:focus {{ border-color: {c['accent']}; }}
+QPushButton#nav:checked {{ background: {c['accent']}; color: {c['on_accent']}; }}
+QPushButton#nav:focus {{ border-color: {c['focus']}; }}
 QPushButton#segment {{ {_pill(36, 16)} background: transparent; }}
 QPushButton#segment:checked {{ background: {c['accent']}; color: {c['on_accent']}; }}
 #segments {{ background: {c['deep']}; border-radius: {px(36) // 2 + px(3)}PX; }}
 #card QPushButton, #card QComboBox, #card #segments {{ background: {c['bg']}; }}
 #card QPushButton:hover, #card QComboBox:hover {{ background: {c['deeper']}; }}
-#card QPushButton:disabled {{ background: {c['deeper']}; }}
+#card QPushButton:disabled {{ background: {c['deep']}; color: {c['faint']}; }}
 #card QPushButton#primary {{ background: {c['accent']}; }}
 #card QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
 #card QPushButton#segment, #card QPushButton#link {{ background: transparent; }}
 #card QPushButton#segment:checked {{ background: {c['accent']}; }}
 
-#dock {{ background: {c['dark']}; }}
-#dock #small, #dock #muted {{ color: {c['dark_muted']}; font-size: 16px; }}
+#dock {{ background: {c['deep']}; }}
+#dock #muted {{ font-size: 16px; }}
 #dock QPushButton#link {{ font-size: 16px; }}
 #dock QPushButton#device {{ {_pill(40, 0)} background: transparent; font-size: 20px; font-weight: 700; }}
 #dock QPushButton#device:hover {{ text-decoration: underline; }}
-#dock QPushButton:disabled {{ color: {mix(c['dark'], '#ffffff', 0.45)}; }}
 #dock QPushButton#device:disabled {{ color: {c['text']}; }}
 #dock QPushButton#primary {{ {_pill(54, 28)} font-size: 21px; }}
-#dock QPushButton#primary:disabled {{ background: {c['dark_raised']}; color: {c['dark_muted']}; }}
+#dock QPushButton#primary:disabled {{ background: {c['bg']}; color: {c['faint']}; }}
 
 QLineEdit, QComboBox {{ {_pill(40, 16)} background: {c['deep']};
     selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
 QLineEdit {{ placeholder-text-color: {c['muted']}; }}
 QLineEdit:focus, QComboBox:focus {{ border-color: {c['focus']}; }}
-QLineEdit#search {{ {_pill(60, 24)} background: #ffffff; color: {c['dark']}; placeholder-text-color: {mix(c['dark'], '#ffffff', 0.35)};
+QLineEdit#search {{ {_pill(60, 24)} background: #ffffff; placeholder-text-color: {c['muted']};
     font-size: 21px; font-weight: 600; }}
 QLineEdit#search:focus {{ border-color: {c['accent']}; }}
 QComboBox {{ padding-right: 28px; }}
 QComboBox::drop-down {{ border: none; width: 32px; }}
 QComboBox::down-arrow {{ image: url({_icon_file('chevron-down', c['text'])}); width: 14px; height: 14px; }}
-QComboBox QAbstractItemView {{ background: {c['dark']}; border: none; padding: 6px;
+QComboBox QAbstractItemView {{ background: {c['panel']}; border: none; padding: 6px;
     selection-background-color: {c['deep']}; selection-color: {c['text']}; }}
 
 QCheckBox {{ spacing: 11px; padding: 5px 0; }}
@@ -263,11 +270,11 @@ QListView#plain::item {{ padding: 9px 12px; border-radius: 8px; }}
 QListView#plain::item:hover, QListView#plain::item:selected {{ background: {c['deep']}; color: {c['text']}; }}
 QPlainTextEdit {{ background: {c['deep']}; border-radius: 14px; padding: 12px; }}
 
-QMenu {{ background: {c['dark']}; border: none; padding: 8px; }}
+QMenu {{ background: {c['panel']}; border: none; padding: 8px; }}
 QMenu::item {{ padding: 9px 24px 9px 14px; border-radius: 6px; }}
 QMenu::item:selected {{ background: {c['deep']}; }}
-QMenu::item:disabled {{ color: {c['dark_muted']}; }}
-QMenu::separator {{ height: 1px; background: {c['dark_raised']}; margin: 6px 10px; }}
+QMenu::item:disabled {{ color: {c['faint']}; }}
+QMenu::separator {{ height: 1px; background: {c['deep']}; margin: 6px 10px; }}
 QMenu::indicator {{ width: 14px; height: 14px; margin-left: 8px; }}
 QMenu::indicator:checked {{ image: url({_icon_file('check', c['accent'])}); }}
 

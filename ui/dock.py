@@ -89,8 +89,11 @@ class Dock(QFrame):
         self.sync.setEnabled(enabled)
         self.sync.setToolTip(tip)
         self.sync.setIconSize(QSize(px(44), px(18)))
-        arrows = text == "Sync"
-        self.sync.setIcon(QIcon(icons.arrows(theme.on_accent if enabled else theme.dark_muted)) if arrows else QIcon())
+        arrows = QIcon()
+        if text == "Sync":
+            arrows.addPixmap(icons.arrows(theme.on_accent))
+            arrows.addPixmap(icons.arrows(theme.faint), QIcon.Mode.Disabled)
+        self.sync.setIcon(arrows)
 
     # ── The PSP ──
 

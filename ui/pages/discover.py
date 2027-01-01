@@ -103,7 +103,7 @@ class DiscoverPage(Page):
         self.field = QLineEdit(placeholderText="Song, artist, video or link", objectName="search")
         self.field.setAccessibleName("Search YouTube")
         self.field.returnPressed.connect(self.search)
-        self.go = Button(icon="search", style="insearch", tip="Search", on_click=self.search, color="dark")
+        self.go = Button(icon="search", style="insearch", tip="Search", on_click=self.search)
         inside = HBox(self.field)
         inside.setContentsMargins(0, 0, 9, 0)
         inside.addStretch(1)

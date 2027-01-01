@@ -128,7 +128,7 @@ class Button(QPushButton):
         self.setIconSize(QSize(px(23 if self.text() else 18), px(18)))
         if not self._icon:
             return
-        color = {"primary": theme.on_accent, "white": theme.dark}.get(self.objectName(), theme.text)
+        color = theme.on_accent if self.objectName() == "primary" else theme.text
         if self._color:
             color = self._color if self._color.startswith("#") else getattr(theme, self._color)
         self.setIcon(icons.icon(self._icon, color, px(18), disabled=theme.muted, gap=px(5) if self.text() else 0))

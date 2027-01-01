@@ -19,7 +19,7 @@ from core.config import Settings  # noqa: E402
 from ui import widgets  # noqa: E402
 from ui.nav import SettingsLinks  # noqa: E402
 from ui.scale import LARGEST, scale_for  # noqa: E402
-from ui.theme import COLOURS, accent_colors, contrast, font, ground_colors, load_fonts, px, theme  # noqa: E402
+from ui.theme import COLOURS, accent_colors, contrast, font, ground_colors, ink_colors, load_fonts, luminance, px, theme  # noqa: E402
 from ui.pages import library as library_page, playlists as playlists_page  # noqa: E402
 
 
@@ -372,26 +372,24 @@ def test_bundled_fonts_are_the_ones_used(qt):
     assert narrow < normal * 0.8
 
 
-def test_every_background_keeps_white_text_readable():
+def test_text_is_readable_on_every_background():
     for key in COLOURS:
-        for shade in ground_colors(key):
-            assert contrast(shade, "#ffffff") >= 4.5, key
         theme.apply(key, notify=False)
-        for ground in ("bg", "deep", "deeper"):
-            for ink in ("text", "muted"):
+        for ground in ("bg", "deep", "deeper", "panel"):
+            assert contrast(getattr(theme, ground), theme.text) >= 7, (key, ground)
+            assert contrast(getattr(theme, ground), theme.muted) >= 4.5, (key, ground)
+        for ground in ("bg", "deep", "panel"):
+            for ink in ("good", "bad", "accent"):
                 assert contrast(getattr(theme, ground), getattr(theme, ink)) >= 4.5, (key, ground, ink)
+        assert contrast(theme.accent, theme.on_accent) >= 7, key
 
 
 def test_every_colour_is_a_step_of_the_background():
     for key, (_, hue, _) in COLOURS.items():
-        theme.apply(key, notify=False)
-        for color in (*ground_colors(key), *accent_colors(key)):
+        for color in (*ground_colors(key), *ink_colors(key), *accent_colors(key)):
             turn = abs(QColor(color).hslHue() - hue)
-            assert min(turn, 360 - turn) <= 6, (key, color)
-        assert contrast(theme.accent, theme.on_accent) >= 7, key
-        for ground in (theme.bg, theme.deep, theme.dark):
-            assert contrast(theme.accent, ground) >= 4, (key, ground)
-        assert contrast(theme.dark, theme.dark_muted) >= 4.5, key
+            assert min(turn, 360 - turn) <= 8, (key, color)
+        assert all(luminance(color) >= 0.54 for color in ground_colors(key)), key  # pastels stay light
     assert len({accent_colors(key)[0] for key in COLOURS}) == len(COLOURS)
 
 
