@@ -1,8 +1,9 @@
-"""The full queue, and what the queue and the dock have in common."""
+"""The queue: what is waiting, being copied or already done."""
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu, QProgressBar, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QFileDialog, QHBoxLayout, QMenu, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+)
 
 from core.config import format_time
 from core.downloader import fetch_image
@@ -10,11 +11,11 @@ from core.media_manager import IMPORT_EXTS, load_cover
 from core.transcoder import VIDEO_FITS, VIDEO_QUALITIES
 from core.transfer import DONE, FAILED, QUEUED, SKIPPED, WORKING
 from ui.media_view import KIND_ICONS
+from ui.pages.base import Page
 from ui.state import run_async
-from ui.widgets import SEPARATOR, Button, ElidedLabel, IconLabel, Thumb, label, to_qimage
+from ui.widgets import SEPARATOR, Blocks, Button, ElidedLabel, EmptyState, Thumb, label, to_qimage
 
 KIND_NAMES = {"audio": "Music", "video": "Video", "photo": "Photo"}
-STATUS_ICONS = {DONE: ("circle-check", "good"), SKIPPED: ("circle-check", "muted"), FAILED: ("circle-alert", "bad")}
 _pictures = {}
 
 
@@ -61,6 +62,16 @@ def describe(i, settings):
     return SEPARATOR.join(parts)
 
 
+def summary(engine):
+    """The state of the queue in a few words."""
+    items = list(engine.items)
+    if engine.running:
+        return f"{sum(i.finished for i in items)} of {len(items)} copied"
+    waiting, failed = sum(i.status == QUEUED for i in items), sum(i.status == FAILED for i in items)
+    parts = ([f"{waiting} waiting"] if waiting else []) + ([f"{failed} failed"] if failed else [])
+    return ", ".join(parts) or ("All copied" if items else "Nothing waiting")
+
+
 def add_files(widget):
     """Pick files on the computer and put them in the queue."""
     everything = " ".join(f"*{e}" for exts in IMPORT_EXTS.values() for e in exts)
@@ -71,44 +82,53 @@ def add_files(widget):
         widget.state.queue_files(paths)
 
 
-class TransferRow(QFrame):
+class QueueRow(QWidget):
+    """One item, with its progress once copying has begun."""
+
     def __init__(self, state, item):
         super().__init__()
         self.state, self.item = state, item
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         row = QHBoxLayout(self)
-        row.setContentsMargins(14, 9, 6, 9)
-        row.setSpacing(10)
-        self.thumb = Thumb(thumb_icon(item), 46, 46 if item.kind == "audio" else 35)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(14)
+        self.thumb = Thumb(thumb_icon(item), 56, 56)
         row.addWidget(self.thumb, 0, Qt.AlignmentFlag.AlignTop)
-        text = QVBoxLayout()
-        text.setSpacing(2)
+        col = QVBoxLayout()
+        col.setSpacing(5)
+        top = QHBoxLayout()
+        top.setSpacing(14)
         self.title = ElidedLabel(item.title, "strong")
-        self.meta = ElidedLabel(name="small")
+        self.meta = label(name="muted")
+        top.addWidget(self.title, 1)
+        top.addWidget(self.meta)
+        col.addStretch(1)
+        col.addLayout(top)
+        self.bar = Blocks()
+        self.bar.setAccessibleName(f"Progress of {item.title}")
         self.error = label(name="bad", wrap=True)
-        self.bar = QProgressBar(textVisible=False, maximum=1000)
-        for w in (self.title, self.meta, self.error, self.bar):
-            text.addWidget(w)
-        row.addLayout(text, 1)
-        self.status = IconLabel("check", "good", 18)
-        row.addWidget(self.status)
-        self.more = Button(icon="ellipsis", style="icononly", tip="Options", on_click=self._menu)
+        col.addWidget(self.bar)
+        col.addWidget(self.error)
+        col.addStretch(1)
+        row.addLayout(col, 1)
+        self.more = Button(icon="ellipsis", style="icononly", tip="Options", on_click=self._open_menu)
         row.addWidget(self.more)
         load_picture(item, self.thumb)
         self.refresh()
 
     def refresh(self):
         i = self.item
-        self.bar.setVisible(i.status == WORKING)
-        self.bar.setValue(round(i.progress * 1000))
-        self.error.setVisible(i.status == FAILED)
+        failed = i.status == FAILED
+        self.bar.setVisible(not failed and (i.status != QUEUED or self.state.engine.running))
+        self.bar.set_value(1.0 if i.finished else i.progress)
+        self.error.setVisible(failed)
         self.error.setText(i.error)
-        self.meta.setText(describe(i, self.state.settings))
-        shown = STATUS_ICONS.get(i.status)
-        self.status.setVisible(bool(shown))
-        if shown:
-            self.status.set_icon(*shown)
+        self.meta.setText("Not copied" if failed else describe(i, self.state.settings))
 
-    def _menu(self):
+    def _open_menu(self):
+        self.menu().exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
+
+    def menu(self):
         menu, item, engine = QMenu(self), self.item, self.state.engine
         if item.status == FAILED:
             menu.addAction("Try again").triggered.connect(lambda: engine.retry(item.id))
@@ -129,7 +149,7 @@ class TransferRow(QFrame):
             menu.addSeparator()
         menu.addAction("Stop and remove" if item.status == WORKING else "Remove").triggered.connect(
             lambda: engine.remove(item.id))
-        menu.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
+        return menu
 
     def _set(self, attr, value):
         setattr(self.item, attr, value)
@@ -137,38 +157,42 @@ class TransferRow(QFrame):
         self.refresh()
 
 
-class QueuePanel(QFrame):
-    """Every item, with its options and errors. Opens above the dock."""
+class QueuePage(Page):
+    """Everything in the queue. While copying, its title is how far along it is."""
 
-    def __init__(self, state, parent):
-        super().__init__(parent)
-        self.state = state
-        self.setObjectName("transfers")
+    def __init__(self, state):
+        super().__init__(state, "Queue")
         self._rows = {}
-        col = QVBoxLayout(self)
-        col.setContentsMargins(0, 0, 0, 8)
-        col.setSpacing(0)
-        head = QHBoxLayout()
-        head.setContentsMargins(16, 12, 8, 8)
-        head.addWidget(label("Queue", "heading"), 1)
-        self.clear_done = Button("Clear finished", style="quiet", on_click=lambda: state.engine.clear(finished_only=True))
-        head.addWidget(self.clear_done)
-        head.addWidget(Button("Clear all", style="quiet", on_click=state.engine.clear))
-        head.addWidget(Button(icon="x", style="icononly", tip="Close", on_click=self.hide))
-        col.addLayout(head)
+        engine = state.engine
+        self.side.addStretch(1)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        self.clear_done = Button("Clear finished", on_click=lambda: engine.clear(finished_only=True))
+        self.clear_all = Button("Clear all", on_click=engine.clear)
+        buttons.addWidget(self.clear_done)
+        buttons.addWidget(self.clear_all)
+        buttons.addStretch(1)
+        self.side.addLayout(buttons)
+
+        self.stack = QStackedWidget()
+        self.body.addWidget(self.stack, 1)
         self.scroll = QScrollArea(widgetResizable=True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         holder = QWidget()
         self.list = QVBoxLayout(holder)
-        self.list.setContentsMargins(0, 0, 0, 0)
-        self.list.setSpacing(0)
+        self.list.setContentsMargins(0, 6, 12, 12)
+        self.list.setSpacing(18)
         self.list.addStretch(1)
         self.scroll.setWidget(holder)
-        col.addWidget(self.scroll, 1)
-        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, self.hide, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.stack.addWidget(self.scroll)
+        self.stack.addWidget(EmptyState("Nothing waiting", "Drop music, videos or photos anywhere on this window, "
+                                                           "or find some on YouTube."))
+        # Progress can arrive hundreds of times a second; redraw the total at most every 100 ms.
+        self._throttle = QTimer(self, singleShot=True, interval=100)
+        self._throttle.timeout.connect(self._refresh_total)
         state.queue_changed.connect(self.refresh)
         state.item_changed.connect(self._item_changed)
-        self.hide()
+        state.transfer_finished.connect(lambda _: self.refresh())
         self.refresh()
 
     def refresh(self):
@@ -182,17 +206,25 @@ class QueuePanel(QFrame):
         for n, item in enumerate(items):
             row = self._rows.get(item.id)
             if row is None:
-                row = self._rows[item.id] = TransferRow(self.state, item)
+                row = self._rows[item.id] = QueueRow(self.state, item)
                 self.list.insertWidget(n, row)
             else:
                 if self.list.indexOf(row) != n:
                     self.list.removeWidget(row)
                     self.list.insertWidget(n, row)
                 row.refresh()
+        self.stack.setCurrentIndex(0 if items else 1)
         self.clear_done.setVisible(any(i.finished for i in items))
-        if not items:
-            self.hide()
+        self.clear_all.setVisible(bool(items) and not self.state.engine.running)
+        self._refresh_total()
+
+    def _refresh_total(self):
+        engine = self.state.engine
+        self.title.setText(f"{round(engine.overall_progress() * 100)}%" if engine.running else "Queue")
+        self.about.setText("Keep the cable plugged in" if engine.running else summary(engine))
 
     def _item_changed(self, item):
         if item.id in self._rows:
             self._rows[item.id].refresh()
+        if not self._throttle.isActive():
+            self._throttle.start()

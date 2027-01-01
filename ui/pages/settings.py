@@ -1,15 +1,18 @@
 """Appearance, conversion defaults, YouTube cookies, and help."""
 
+import time
+
 import requests
-from PySide6.QtCore import QSize, Qt, QUrl
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QPlainTextEdit
+from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QPlainTextEdit, QSizePolicy
 
 from core.config import APP_VERSION
 from core.transcoder import VIDEO_FITS, VIDEO_QUALITIES
+from ui.nav import SettingsLinks
 from ui.pages.base import Page
 from ui.state import run_async
-from ui.theme import COLOURS, theme, ground_colors
+from ui.theme import COLOURS, ground_colors, theme
 from ui.widgets import Button, Card, Dialog, label
 
 REPO = "https://github.com/vmg265/PSP-Media-Suite"
@@ -34,7 +37,7 @@ class Swatch(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(ground_colors(self.key)[0]).lighter(135))
+        p.setBrush(QColor(ground_colors(self.key)[0]).lighter(145))
         p.drawEllipse(self.rect().adjusted(6, 6, -6, -6))
         if self.isChecked() or self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -42,10 +45,31 @@ class Swatch(QAbstractButton):
             p.drawEllipse(self.rect().adjusted(2, 2, -2, -2))
 
 
+class VersionButton(Button):
+    """The app's version. Seven clicks in a row unlock developer mode."""
+    unlocked = Signal()
+    counting = Signal(int)
+
+    def __init__(self):
+        super().__init__(f"PSP Media Suite {APP_VERSION}", style="link", on_click=self._count)
+        self._clicks, self._last = 0, 0.0
+
+    def _count(self):
+        now = time.monotonic()
+        self._clicks = self._clicks + 1 if now - self._last < 1.5 else 1
+        self._last = now
+        if self._clicks == 7:
+            self._clicks = 0
+            self.unlocked.emit()
+        elif self._clicks >= 4:
+            self.counting.emit(7 - self._clicks)
+
+
 class SettingsPage(Page):
     def __init__(self, state):
         super().__init__(state, "Settings")
-        self.header.addStretch(1)
+        self.side.addWidget(SettingsLinks(state, "settings"))
+        self.side.addStretch(1)
         s = state.settings
         col = self.scrolling_column()
 
@@ -59,7 +83,9 @@ class SettingsPage(Page):
             b.clicked.connect(lambda _=False, k=key: self._pick_colour(k))
             self.swatches.addButton(b)
             swatches.addWidget(b)
-        self._row(look, "Background colour", swatches)
+        swatches.addStretch(1)
+        look.addWidget(label("Background colour"))
+        look.addLayout(swatches)
         self.month = QCheckBox("Change with the month, like the PSP")
         self.month.setChecked(s.wave_colour == "month")
         self.month.toggled.connect(self._month_toggled)
@@ -84,14 +110,16 @@ class SettingsPage(Page):
         wireless.addWidget(label("Takes effect the next time you turn Wireless on.", "small"))
 
         about = self._card(col, "Help")
-        about.addWidget(label(f"PSP Media Suite {APP_VERSION}", "muted"))
-        links = QHBoxLayout()
-        links.addWidget(Button("Tips and release notes", style="quiet", on_click=self._show_notes))
-        links.addWidget(Button("Activity log", style="quiet", on_click=self.show_log))
-        links.addWidget(Button("Support group", style="quiet", on_click=lambda: self._open("https://t.me/psp_mediasuite")))
-        links.addWidget(Button("GitHub", style="quiet", on_click=lambda: self._open(REPO)))
-        links.addStretch(1)
-        about.addLayout(links)
+        self.version = VersionButton()
+        about.addWidget(self.version, 0, Qt.AlignmentFlag.AlignLeft)
+        for pair in ((("Tips and release notes", self._show_notes), ("Activity log", self.show_log)),
+                     (("Support group", lambda: self._open("https://t.me/psp_mediasuite")), ("GitHub", lambda: self._open(REPO)))):
+            links = QHBoxLayout()
+            links.setSpacing(22)
+            for text, action in pair:
+                links.addWidget(Button(text, style="link", on_click=action))
+            links.addStretch(1)
+            about.addLayout(links)
         col.addStretch(1)
 
     @staticmethod
@@ -104,13 +132,16 @@ class SettingsPage(Page):
     @staticmethod
     def _row(body, text, control):
         row = QHBoxLayout()
-        row.addWidget(label(text), 1)
-        row.addLayout(control) if isinstance(control, QHBoxLayout) else row.addWidget(control)
+        row.setSpacing(14)
+        row.addWidget(label(text, wrap=True), 1)
+        row.addWidget(control, 1)
         body.addLayout(row)
 
     def _choice(self, body, text, setting, options):
         box = QComboBox()
-        box.setMinimumWidth(230)
+        box.setMinimumWidth(250)
+        box.setMaximumWidth(270)
+        box.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)  # all the same width
         box.setAccessibleName(text)
         for value, name in options.items():
             box.addItem(name, value)

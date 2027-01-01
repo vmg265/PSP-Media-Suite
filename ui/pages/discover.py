@@ -24,27 +24,31 @@ class ResultRow(QFrame):
         self.state, self.entry = state, entry
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)  # a few results stay at the top
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, 7, 4, 7)
-        row.setSpacing(14)
+        row.setContentsMargins(0, 6, 4, 6)
+        row.setSpacing(10)
         playlist = entry["is_playlist"]
-        self.thumb = Thumb("list-music" if playlist else "music", 128 if big else 96, 72 if big else 54)
+        self.thumb = Thumb("list-music" if playlist else "music", 144 if big else 112, 81 if big else 63)
         row.addWidget(self.thumb)
         text = QVBoxLayout()
         text.setSpacing(3)
         text.addStretch(1)
-        text.addWidget(ElidedLabel(entry["title"], "heading" if big else "strong"))
+        text.addWidget(ElidedLabel(entry["title"], "name" if big else "strong"))
         about = [entry["artist"], f"{entry['count']} items" if playlist and entry["count"] else
                  "Playlist" if playlist else format_time(entry["duration"])]
-        text.addWidget(ElidedLabel(SEPARATOR.join(filter(None, about)), "small"))
+        below = QHBoxLayout()
+        below.setSpacing(12)
+        below.addWidget(ElidedLabel(SEPARATOR.join(filter(None, about)), "muted"), 1)
+        self.there = label(name="good")
+        below.addWidget(self.there)
+        text.addLayout(below)
         text.addStretch(1)
         row.addLayout(text, 1)
-        self.there = label(name="good")
-        row.addWidget(self.there)
         self.buttons = {}
         for kind, name in (("audio", "Music"), ("video", "Video")):
             tip = f"Save {'the whole playlist' if playlist else 'this'} as {name.lower()}"
-            b = self.buttons[kind] = Button(name, "plus", "quiet", tip, on_click=lambda k=kind: self._add(k), color="muted")
-            b.setFixedWidth(92)  # the same for every row, so the buttons line up
+            b = self.buttons[kind] = Button(name, style="white", tip=tip, on_click=lambda k=kind: self._add(k))
+            b.setFixedWidth(88)  # the same for every row, so the buttons line up
+            b.kind_name = name
             row.addWidget(b)
         if entry["thumb"]:
             run_async(lambda: self._load(entry["thumb"]), self._show_thumb, lambda e: None)
@@ -66,7 +70,7 @@ class ResultRow(QFrame):
         queued = {i.kind for i in self.state.engine.items if i.source == self.entry["url"] and not i.finished}
         for kind, button in self.buttons.items():
             button.setEnabled(kind not in queued)
-            button.set_icon("check" if kind in queued else "plus")
+            button.setText("Added" if kind in queued else button.kind_name)
         there = [name for kind, name in (("audio", "Music"), ("video", "Video"))
                  if not self.entry["is_playlist"] and self.state.is_on_psp(self.entry["title"], kind)]
         self.there.setText("On your PSP" if there else "")
@@ -79,22 +83,31 @@ class ResultRow(QFrame):
 
 class DiscoverPage(Page):
     def __init__(self, state):
-        super().__init__(state)
+        super().__init__(state, "Find", "Search YouTube or paste a link")
         self._search_id = 0
         self._query = ""
         self._limit = PAGE_SIZE
         self._entries = []
         self._shown = 0
 
-        bar = QHBoxLayout()
-        self.field = QLineEdit(placeholderText="Song, artist, video, or a YouTube link", objectName="big")
-        self.field.setClearButtonEnabled(True)
+        self.recent_title = label("Recent searches", "muted")
+        self.recent = QVBoxLayout()
+        self.recent.setSpacing(0)
+        self.side.addSpacing(14)
+        self.side.addWidget(self.recent_title)
+        self.side.addLayout(self.recent)
+        self.side.addStretch(1)
+
+        self.field = QLineEdit(placeholderText="Song, artist, video or link", objectName="search")
+        self.field.setAccessibleName("Search YouTube")
         self.field.returnPressed.connect(self.search)
-        self.go = Button("Search", style="primary", on_click=self.search)
-        self.go.setMinimumHeight(44)
-        bar.addWidget(self.field, 1)
-        bar.addWidget(self.go)
-        self.body.addLayout(bar)
+        self.go = Button(icon="search", style="insearch", tip="Search", on_click=self.search, color="dark")
+        inside = QHBoxLayout(self.field)
+        inside.setContentsMargins(0, 0, 9, 0)
+        inside.addStretch(1)
+        inside.addWidget(self.go)
+        self.field.setTextMargins(0, 0, 44, 0)
+        self.body.addWidget(self.field)
         self.busy = QProgressBar(textVisible=False, maximum=0)
         self.busy.setAccessibleName("Searching")
         policy = self.busy.sizePolicy()
@@ -105,18 +118,8 @@ class DiscoverPage(Page):
 
         self.stack = QStackedWidget()
         self.body.addWidget(self.stack, 1)
-        self.start = QWidget()
-        start = QVBoxLayout(self.start)
-        start.setContentsMargins(0, 4, 0, 28)
-        start.setSpacing(14)
-        self.recent_title = label("Recent searches", "muted")
-        start.addWidget(self.recent_title)
-        self.recent = QHBoxLayout()
-        self.recent.setSpacing(8)
-        start.addLayout(self.recent)
-        start.addWidget(label("Paste a playlist link to copy the whole playlist. "
-                              "You can fill the queue now and connect your PSP later.", "muted", wrap=True))
-        start.addStretch(1)
+        self.start = EmptyState("", "A playlist link copies the whole playlist. You can fill the queue now and connect your PSP later.")
+        self.start.title.hide()
         self.stack.addWidget(self.start)
 
         self.scroll = QScrollArea(widgetResizable=True)
@@ -127,7 +130,7 @@ class DiscoverPage(Page):
         self.results.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.scroll.setWidget(holder)
         self.stack.addWidget(self.scroll)
-        self.message = EmptyState("search", "", "")
+        self.message = EmptyState()
         self.stack.addWidget(self.message)
 
         state.queue_changed.connect(self._refresh_rows)
@@ -143,8 +146,7 @@ class DiscoverPage(Page):
         self.recent_title.setVisible(bool(searches))
         for query in searches:
             text = query if len(query) <= 26 else query[:25] + "…"
-            self.recent.addWidget(Button(text, style="chip", on_click=lambda q=query: self.search(q)))
-        self.recent.addStretch(1)
+            self.recent.addWidget(Button(text, style="link", on_click=lambda q=query: self.search(q)))
 
     def search(self, query=None):
         query = (query or self.field.text()).strip()
@@ -174,7 +176,7 @@ class DiscoverPage(Page):
                 self.busy.hide()
                 message = downloader.friendly_error(error)
                 self.state.log(f"Search failed: {message}")
-                self.message.set("circle-alert", "The search did not work", message)
+                self.message.set("The search did not work", message)
                 self.stack.setCurrentWidget(self.message)
         run_async(lambda: downloader.search(query, self.state.settings.browser, limit), done, failed)
 
@@ -187,7 +189,7 @@ class DiscoverPage(Page):
                 self.results.addWidget(ResultRow(self.state, found["playlist"], big=True))
         self._entries, self._more_online = found["entries"], found["more"]
         if not self._entries:
-            self.message.set("search", "Nothing found", "Try fewer words, or paste the link instead.")
+            self.message.set("Nothing found", "Try fewer words, or paste the link instead.")
             self.stack.setCurrentWidget(self.message)
             return
         self._add_rows()
@@ -200,7 +202,7 @@ class DiscoverPage(Page):
                 self.results.addWidget(ResultRow(self.state, entry))
         self._shown = min(len(self._entries), self._shown + PAGE_SIZE)
         if self._shown < len(self._entries) or (self._more_online and self._limit < MAX_RESULTS):
-            self.more = Button("Show more", style="quiet", on_click=self._load_more)
+            self.more = Button("Show more", on_click=self._load_more)
             self.results.addSpacing(14)
             self.results.addWidget(self.more, 0, Qt.AlignmentFlag.AlignHCenter)
 

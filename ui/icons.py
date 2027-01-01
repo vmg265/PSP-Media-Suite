@@ -184,6 +184,21 @@ def pixmap(name, color, size=18, gap=0, stroke=1.9):
     return image
 
 
+@lru_cache(maxsize=32)
+def arrows(color):
+    """Three solid arrows for the Sync button, with empty space on the left to keep them off its text."""
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 18" fill="{color}"><path d="M10 0h6l6 9-6 9h-6l6-9z'
+           f'M21 0h6l6 9-6 9h-6l6-9zM32 0h6l6 9-6 9h-6l6-9z"/></svg>')
+    image = QPixmap(88, 36)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    QSvgRenderer(QByteArray(svg.encode())).render(painter, QRectF(0, 0, 88, 36))
+    painter.end()
+    image.setDevicePixelRatio(2)
+    return image
+
+
 def icon(name, color, size=18, disabled=None, gap=0):
     result = QIcon(pixmap(name, color, size, gap))
     if disabled:

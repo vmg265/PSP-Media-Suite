@@ -65,43 +65,40 @@ class PickMedia(Dialog):
 
 class PlaylistsPage(Page):
     def __init__(self, state):
-        super().__init__(state)
+        super().__init__(state, "Playlists")
         self.kind, self.name = "audio", None
         self.kinds = Segments([("audio", "Music"), ("video", "Video")])
         self.kinds.picked.connect(self._pick_kind)
-        self.header.addWidget(self.kinds)
-        self.header.addStretch(1)
-        self.new_button = Button("New playlist", "plus", "quiet", on_click=self.create)
-        self.header.addWidget(self.new_button)
-
-        self.stack = QStackedWidget()
-        self.body.addWidget(self.stack, 1)
-        self.empty = EmptyState("list-music", "", "")
-        self.stack.addWidget(self.empty)
-        main = QWidget()
-        self.stack.addWidget(main)
-        row = QHBoxLayout(main)
-        row.setContentsMargins(0, 4, 0, 16)
-        row.setSpacing(20)
+        self.side.addSpacing(6)
+        self.side.addWidget(self.kinds)
         self.names = QListWidget(objectName="plain")
         self.names.setAccessibleName("Playlists")
-        self.names.setFixedWidth(210)
         self.names.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.names.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.names.currentItemChanged.connect(self._open_current)
-        row.addWidget(self.names)
+        self.side.addWidget(self.names, 1)
+        self.new_button = Button("New playlist", on_click=self.create)
+        self.side.addWidget(self.new_button, 0, Qt.AlignmentFlag.AlignLeft)
 
-        right = QVBoxLayout()
-        right.setSpacing(8)
+        self.stack = QStackedWidget()
+        self.body.addWidget(self.stack, 1)
+        self.empty = EmptyState()
+        self.stack.addWidget(self.empty)
+        main = QWidget()
+        self.stack.addWidget(main)
+
+        right = QVBoxLayout(main)
+        right.setContentsMargins(0, 4, 0, 0)
+        right.setSpacing(12)
         head = QHBoxLayout()
         text = QVBoxLayout()
         text.setSpacing(1)
-        self.playlist_title = ElidedLabel(name="heading")
-        self.playlist_info = label(name="muted")
+        self.playlist_title = ElidedLabel(name="name")
+        self.playlist_info = label(name="lead")
         text.addWidget(self.playlist_title)
         text.addWidget(self.playlist_info)
         head.addLayout(text, 1)
-        self.add_button = Button("Add", "plus", on_click=self.add_media)
+        self.add_button = Button("Add", style="white", on_click=self.add_media)
         head.addWidget(self.add_button)
         self.more = Button(icon="ellipsis", style="icononly", tip="Rename or delete", on_click=self._open_more)
         head.addWidget(self.more)
@@ -124,11 +121,10 @@ class PlaylistsPage(Page):
         foot.addStretch(1)
         self.up = Button(icon="arrow-up", style="icononly", tip="Move up", on_click=lambda: self._move(-1))
         self.down = Button(icon="arrow-down", style="icononly", tip="Move down", on_click=lambda: self._move(1))
-        self.remove_button = Button("Remove", style="quiet", on_click=self.remove_tracks)
+        self.remove_button = Button("Remove", on_click=self.remove_tracks)
         for b in (self.up, self.down, self.remove_button):
             foot.addWidget(b)
         right.addWidget(self.actions)
-        row.addLayout(right, 1)
 
         QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.tracks, self.remove_tracks,
                   context=Qt.ShortcutContext.WidgetShortcut)
@@ -159,12 +155,13 @@ class PlaylistsPage(Page):
 
     def refresh(self):
         names = mm.list_playlists(self.drive, self.kind) if self.drive else []
-        self.new_button.setEnabled(bool(self.drive))
+        self.new_button.setVisible(bool(self.drive))
+        self.about.setText(f"{len(names)} playlist{'s' * (len(names) != 1)}" if names else "")
         self.stack.setCurrentIndex(1 if names else 0)
         if not self.drive:
-            self.empty.set("usb", "Connect your PSP", "Your playlists show up here once it is plugged in.")
+            self.empty.set("Connect your PSP", "Your playlists show up here once it is plugged in.")
         else:
-            self.empty.set("list-music", "No playlists yet",
+            self.empty.set("No playlists yet",
                            f"Create one here, or paste a YouTube playlist link to copy it with all its {NOUNS[self.kind][1]}.")
         self.names.blockSignals(True)
         self.names.clear()

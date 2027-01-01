@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QProgressBar
 from core.backup import SECTIONS, make_plan, run_plan
 from core.config import format_size
 from core.transcoder import Cancelled
+from ui.nav import SettingsLinks
 from ui.pages.base import Page
 from ui.state import run_async
 from ui.widgets import Button, Card, ElidedLabel, confirm, label
@@ -20,7 +21,8 @@ class BackupPage(Page):
         super().__init__(state, "Backup")
         self._cancel = False
         self.running = False
-        self.header.addStretch(1)
+        self.side.addWidget(SettingsLinks(state, "backup"))
+        self.side.addStretch(1)
         col = self.scrolling_column()
         intro = "Keep a copy of your PSP on this computer, or move your library to another PSP. " \
                 "Files that are already there are skipped, and nothing is ever deleted."
@@ -62,7 +64,7 @@ class BackupPage(Page):
         self.bar.setAccessibleName("Backup progress")
         line = QHBoxLayout()
         line.addWidget(self.status, 1)
-        self.stop_button = Button("Stop", "square", "quiet", on_click=self._stop)
+        self.stop_button = Button("Stop", "square", "link", on_click=self._stop)
         line.addWidget(self.stop_button)
         self.status_card.body.addLayout(line)
         self.status_card.body.addWidget(self.bar)

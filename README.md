@@ -10,14 +10,14 @@ Telegram Support Group: https://t.me/psp_mediasuite
 
 ## Version 2 (in development)
 
-The desktop app has a new interface and a new transfer engine, and there is now an Android app with the same look.
+The desktop app has a new interface and a new transfer engine, and there is now an Android app.
 
 ![Music library](Screenshot/v2-music.png)
 ![Syncing, in another month's colour](Screenshot/v2-sync.png)
 
 **New in v2**
-- A look taken from the PSP itself: its row of icons along the top, over the colour the console wears each month, or one you pick. Buttons and highlights take a light tint of the same colour.
-- Your PSP, its free space and an eject button are always in view at the bottom, next to the queue. Music, videos, photos and playlists each have their own page, as a wall of covers or as a list, with search and sorting.
+- A flat, simple look in the colour the PSP wears each month, or one you pick, with large titles and every button named in plain words.
+- Your PSP, its free space and Sync are always in view along the bottom. Music, videos, photos and playlists each have their own page, as a wall of covers or as a list, with filtering and sorting.
 - Drop files or whole folders anywhere on the window. Music, videos and photos are recognised and converted for you.
 - The queue shows real progress for each item, can be stopped, retries what failed, and is still there after a restart. Several items are prepared at once.
 - **Photos**: resized for the PSP screen and copied to `PICTURE`.
@@ -151,7 +151,7 @@ RUN AND TEST WITHOUT COMPILING:
 With FFmpeg installed, `pip install -r requirements.txt pytest`, then `python app.py` starts the app and `python -m pytest tests` runs the tests. The tests use a pretend memory card, so no PSP is needed.
 
 DEMO MODE:
-Click the PSP-MS logo seven times to turn on developer mode. It adds a page with a pretend PSP (or a PSP Go with both storages) full of sample media, sample files for the queue, and buttons to pull the cable during a sync or make the card nearly full. The demo PSP is a real folder on your computer, so everything you do with it really happens.
+Click the version number in Settings seven times to turn on developer mode. It adds a page with a pretend PSP (or a PSP Go with both storages) full of sample media, sample files for the queue, and buttons to pull the cable during a sync or make the card nearly full. The demo PSP is a real folder on your computer, so everything you do with it really happens.
 
 The code is split in two: `core/` does the work and knows nothing about the interface, and `ui/` is the PySide6 (Qt) interface.
 

@@ -1,23 +1,23 @@
-"""The window: the crossbar on top, the current page, and the dock below."""
+"""The window: the words along the top, the current page, and the dock below."""
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPen, QShortcut
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
 
 from core.config import APP_NAME, get_resource_path
 from ui import theme as theming
-from ui.crossbar import HEIGHT as HEADER_HEIGHT, Crossbar
 from ui.dock import Dock
+from ui.nav import Nav
 from ui.pages.backup import BackupPage
 from ui.pages.developer import DeveloperPage
 from ui.pages.discover import DiscoverPage
 from ui.pages.library import LibraryPage
 from ui.pages.playlists import PlaylistsPage
+from ui.pages.queue import QueuePage, add_files
 from ui.pages.settings import SettingsPage
 from ui.pages.wireless import WirelessPage
 from ui.theme import theme
-from ui.transfers import QueuePanel, add_files
-from ui.widgets import Backdrop, Toast, confirm
+from ui.widgets import Toast, confirm
 
 
 class DropOverlay(QWidget):
@@ -29,14 +29,10 @@ class DropOverlay(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        veil = QColor(theme.bg)
-        veil.setAlpha(225)
-        p.fillRect(self.rect(), veil)
-        p.setPen(QPen(QColor(theme.accent), 2, Qt.PenStyle.DashLine))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(18, 18, -18, -18), 14, 14)
-        p.setPen(QColor(theme.text))
-        p.setFont(theming.font(52, 700, display=True))
-        p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Drop to add to the queue")
+        p.fillRect(self.rect(), QColor(theme.accent))
+        p.setPen(QColor(theme.on_accent))
+        p.setFont(theming.font(110, 700, display=True))
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Drop to add")
 
 
 class MainWindow(QMainWindow):
@@ -49,39 +45,41 @@ class MainWindow(QMainWindow):
         self.resize(1320, 820)
         self.setAcceptDrops(True)
 
-        root = Backdrop()
+        root = QWidget(objectName="root")
         self.setCentralWidget(root)
         col = QVBoxLayout(root)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
-        self.crossbar = Crossbar(state)
+        self.nav = Nav()
         self.stack = QStackedWidget()
         self.dock = Dock(state)
-        col.addWidget(self.crossbar)
+        col.addWidget(self.nav)
         col.addWidget(self.stack, 1)
         col.addWidget(self.dock)
 
         self.pages = {
-            "discover": DiscoverPage(state),
             "audio": LibraryPage(state, "audio"),
             "video": LibraryPage(state, "video"),
             "photo": LibraryPage(state, "photo"),
             "playlists": PlaylistsPage(state),
+            "discover": DiscoverPage(state),
+            "settings": SettingsPage(state),
             "backup": BackupPage(state),
             "wireless": WirelessPage(state),
-            "settings": SettingsPage(state),
             "developer": DeveloperPage(state),
+            "queue": QueuePage(state),
         }
         for page in self.pages.values():
             self.stack.addWidget(page)
 
-        self.queue = QueuePanel(state, root)
         self.toast = Toast(root)
         self.overlay = DropOverlay(root)
-        self.crossbar.navigated.connect(self.go)
-        self.crossbar.logo.counting.connect(self._count_down)
-        self.crossbar.logo.unlocked.connect(self._unlock)
-        self.dock.toggle_queue.connect(self._toggle_queue)
+        self.nav.navigated.connect(self.go)
+        state.open_page.connect(self.go)
+        version = self.pages["settings"].version
+        version.counting.connect(self._count_down)
+        version.unlocked.connect(self._unlock)
+        self.dock.show_queue.connect(lambda: self.go("queue"))
         state.developer_changed.connect(self._developer_changed)
         state.toast.connect(self.toast.show_message)
         theme.changed.connect(self.apply_theme)
@@ -90,13 +88,13 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+O"), self, lambda: add_files(self))
         QShortcut(QKeySequence("Ctrl+Return"), self, self.state.sync)
         self.apply_theme()
-        self.go("discover")
+        self.go("audio")
 
     def apply_theme(self):
         QApplication.instance().setStyleSheet(theming.stylesheet())
 
     def go(self, key):
-        self.crossbar.select(key)
+        self.nav.select(key)
         self.stack.setCurrentWidget(self.pages[key])
         self.pages[key].shown()
 
@@ -118,17 +116,8 @@ class MainWindow(QMainWindow):
 
     # ── Layout ──
 
-    def _toggle_queue(self):
-        self.queue.setVisible(not self.queue.isVisible())
-        self._place()
-        if self.queue.isVisible():
-            self.queue.raise_()
-            self.queue.setFocus()
-
     def _place(self):
         root = self.centralWidget()
-        height = min(520, root.height() - HEADER_HEIGHT - self.dock.height() - 24)
-        self.queue.setGeometry(root.width() - 420 - 24, root.height() - self.dock.height() - height - 12, 420, height)
         self.overlay.setGeometry(root.rect())
         self.toast.place()
 

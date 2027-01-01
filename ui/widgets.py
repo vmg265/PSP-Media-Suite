@@ -1,13 +1,15 @@
 """Small building blocks shared by every page."""
 
+import math
+
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import (
     QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from ui import icons
-from ui.theme import ink_on, theme
+from ui.theme import font, theme
 
 
 SEPARATOR = "  \u2022  "
@@ -21,7 +23,7 @@ def to_qimage(pil_image, max_size=None):
     return QImage(rgba.tobytes(), rgba.width, rgba.height, rgba.width * 4, QImage.Format.Format_RGBA8888).copy()
 
 
-def draw_cover(painter, rect, image, radius=6):
+def draw_cover(painter, rect, image, radius=4):
     """Paint an image so it fills the rounded rect, cropping what sticks out."""
     rect = QRectF(rect)
     path = QPainterPath()
@@ -35,11 +37,11 @@ def draw_cover(painter, rect, image, radius=6):
     painter.restore()
 
 
-def draw_placeholder(painter, rect, icon_name, radius=6, size=24, ground=None, ink=None):
+def draw_placeholder(painter, rect, icon_name, radius=4, size=24):
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(ground or theme.raised))
+    painter.setBrush(QColor(theme.deep))
     painter.drawRoundedRect(QRectF(rect), radius, radius)
-    pix = icons.pixmap(icon_name, ink or theme.muted, size)
+    pix = icons.pixmap(icon_name, theme.muted, size)
     painter.drawPixmap(QPointF(rect.center().x() - size / 2, rect.center().y() - size / 2), pix)
 
 
@@ -89,7 +91,7 @@ class ElidedLabel(QLabel):
 
 
 class Button(QPushButton):
-    """A button whose icon follows the theme. style: "" | primary | danger | quiet | icononly | chip
+    """A button whose icon follows the theme. style: "" | primary | danger | white | link | icononly | nav
 
     `color` fixes the icon's colour, for buttons that always sit on a dark ground.
     """
@@ -124,7 +126,7 @@ class Button(QPushButton):
     def refresh_icon(self):
         if not self._icon:
             return
-        color = {"primary": theme.on_accent, "danger": ink_on(theme.bad)}.get(self.objectName(), theme.text)
+        color = {"primary": theme.on_accent, "white": theme.dark}.get(self.objectName(), theme.text)
         if self._color:
             color = self._color if self._color.startswith("#") else getattr(theme, self._color)
         self.setIcon(icons.icon(self._icon, color, 18, disabled=theme.muted, gap=5 if self.text() else 0))
@@ -177,7 +179,7 @@ class Segments(QFrame):
 
 
 class Card(QFrame):
-    def __init__(self, spacing=10, margins=(18, 16, 18, 16)):
+    def __init__(self, spacing=12, margins=(22, 18, 22, 20)):
         super().__init__()
         self.setObjectName("card")
         self.body = QVBoxLayout(self)
@@ -188,31 +190,19 @@ class Card(QFrame):
 class EmptyState(QWidget):
     """What a page shows when there is nothing in it yet, and what to do about it."""
 
-    def __init__(self, icon, title, text, *buttons):
+    def __init__(self, title="", text=""):
         super().__init__()
         col = QVBoxLayout(self)
-        col.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        col.setSpacing(8)
-        self.icon = IconLabel(icon, "muted", 40)
-        col.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignHCenter)
-        col.addSpacing(6)
-        self.title = label(title, "heading")
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        col.setContentsMargins(0, 8, 0, 0)
+        col.setSpacing(6)
+        self.title = label(title, "name", wrap=True)
+        self.text = label(text, "lead", wrap=True)
+        self.text.setMaximumWidth(520)
         col.addWidget(self.title)
-        self.text = label(text, "muted", wrap=True)
-        self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.text.setFixedWidth(400)
-        col.addWidget(self.text, 0, Qt.AlignmentFlag.AlignHCenter)
-        if buttons:
-            row = QHBoxLayout()
-            row.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            for b in buttons:
-                row.addWidget(b)
-            col.addSpacing(10)
-            col.addLayout(row)
+        col.addWidget(self.text)
+        col.addStretch(1)
 
-    def set(self, icon, title, text):
-        self.icon.set_icon(icon)
+    def set(self, title, text):
         self.title.setText(title)
         self.text.setText(text)
 
@@ -220,9 +210,9 @@ class EmptyState(QWidget):
 class Thumb(QWidget):
     """A small picture with an icon until it has loaded."""
 
-    def __init__(self, icon, width, height, on_dock=False):
+    def __init__(self, icon, width, height):
         super().__init__()
-        self.icon, self.image, self.on_dock = icon, None, on_dock
+        self.icon, self.image = icon, None
         self.setFixedSize(width, height)
 
     def set_image(self, image):
@@ -233,24 +223,70 @@ class Thumb(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
         if self.image:
-            draw_cover(p, self.rect(), self.image, 5)
+            draw_cover(p, self.rect(), self.image, 4)
         else:
-            colors = (theme.dock_raised, theme.dock_muted) if self.on_dock else (None, None)
-            draw_placeholder(p, self.rect(), self.icon, 5, min(20, self.height() - 12), *colors)
+            draw_placeholder(p, self.rect(), self.icon, 4, 22)
 
 
-class Backdrop(QWidget):
-    """The window's background: a plain, soft gradient in the chosen colour."""
+class BigTitle(QLabel):
+    """A page's name, as large as its column allows."""
+
+    def __init__(self, text):
+        super().__init__(text)
+        self._limit = 176
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        theme.changed.connect(self.update)
+        self._fit()
+
+    def set_limit(self, pixels):
+        self._limit = pixels
+        self._fit()
+
+    def setText(self, text):
+        super().setText(text)
+        self._fit()
+
+    def _fit(self):
+        wide = QFontMetricsF(font(100, 700, display=True)).horizontalAdvance(self.text())
+        self._size = max(40, min(self._limit, int(100 * self.width() / max(1, wide))))
+        # Only as tall as the letters themselves, tails included.
+        self._ink = QFontMetricsF(font(self._size, 700, display=True)).tightBoundingRect(self.text())
+        self.setFixedHeight(math.ceil(self._ink.height()) + 2)
+        self.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self._fit()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setFont(font(self._size, 700, display=True))
+        p.setPen(QColor(theme.text))
+        p.drawText(QPointF(-self._ink.left(), 1 - self._ink.top()), self.text())
+
+
+class Blocks(QWidget):
+    """Progress as a row of flat blocks."""
+    COUNT, GAP = 24, 4
 
     def __init__(self):
         super().__init__()
-        theme.changed.connect(self.update)
+        self._value = 0.0
+        self.setFixedHeight(18)
+
+    def set_value(self, value):
+        if round(value * self.COUNT) != round(self._value * self.COUNT):
+            self.update()
+        self._value = value
 
     def paintEvent(self, event):
-        ground = QLinearGradient(0, 0, self.width(), self.height())
-        for at, color in zip((0, 0.5, 1), theme.ground):
-            ground.setColorAt(at, QColor(color))
-        QPainter(self).fillRect(self.rect(), ground)
+        p = QPainter(self)
+        filled, step = round(self._value * self.COUNT), (self.width() + self.GAP) / self.COUNT
+        for n in range(self.COUNT):
+            left, right = round(n * step), round((n + 1) * step) - self.GAP
+            p.fillRect(left, 0, right - left, self.height(), QColor(theme.accent if n < filled else theme.deep))
 
 
 class Toast(QFrame):
@@ -258,9 +294,9 @@ class Toast(QFrame):
 
     def __init__(self, parent):
         super().__init__(parent)
-        self.setObjectName("card")
+        self.setObjectName("toast")
         row = QHBoxLayout(self)
-        row.setContentsMargins(14, 10, 16, 10)
+        row.setContentsMargins(16, 12, 20, 12)
         self._icon = IconLabel("info", "muted", 18)
         self._text = label()
         row.addWidget(self._icon)
@@ -279,9 +315,8 @@ class Toast(QFrame):
         self._timer.start(6000 if tone == "bad" else 3200)
 
     def place(self):
-        # Above the dock and the library's selection bar, which should stay usable.
         area = self.parentWidget().rect()
-        self.move((area.width() - self.width()) // 2, area.height() - self.height() - 148)
+        self.move((area.width() - self.width()) // 2, area.height() - self.height() - 104)  # just above the dock
 
 
 # ── Dialogs ──

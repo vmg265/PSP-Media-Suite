@@ -1,7 +1,7 @@
 """Colours, fonts and the style sheet.
 
-The background is the colour the PSP wears each month, or one you pick. The
-accent, which marks whatever is active or comes next, is a light tint of it.
+One flat colour fills the window: the one the PSP wears each month, or one you
+pick. Every other colour is a darker or lighter step of it, so they always match.
 """
 
 import datetime
@@ -14,7 +14,6 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase
 from core.config import get_resource_path
 from ui import icons
 
-INK = "#14120b"
 
 # January to December, as on the console: (name, hue, saturation)
 COLOURS = {
@@ -52,11 +51,6 @@ def contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-def ink_on(color):
-    """Dark or white text, whichever reads better on the colour."""
-    return INK if contrast(color, INK) > contrast(color, "#ffffff") else "#ffffff"
-
-
 def _shade(hue, saturation, wanted):
     """The colour of this hue with a given brightness to the eye.
 
@@ -74,16 +68,16 @@ def _shade(hue, saturation, wanted):
 
 
 def ground_colors(name):
-    """(bright, middle, deep) for the background: the hue turns slightly as it darkens."""
+    """(ground, deep, dark) flat colours: the window, what sits on it, and the bar along the bottom."""
     _, hue, saturation = COLOURS[name]
-    return (_shade(hue + 8, saturation, 0.125), _shade(hue - 6, saturation, 0.062), _shade(hue - 18, saturation * 0.9, 0.016))
+    return _shade(hue, saturation, 0.105), _shade(hue, saturation, 0.055), _shade(hue, saturation * 0.85, 0.008)
 
 
 def accent_colors(name):
-    """(normal, hovered) accent for a background: its own hue, light enough to stand out on it."""
+    """(normal, hovered) accent: the background's own hue, light enough to stand out on it."""
     _, hue, saturation = COLOURS[name]
-    saturation = 0.38 + 0.3 * saturation  # never so grey that it looks like plain text, never neon
-    return _shade(hue, saturation, 0.6), _shade(hue, saturation, 0.74)
+    saturation = 0.45 + 0.35 * saturation  # never so grey that it looks like plain text, never neon
+    return _shade(hue, saturation, 0.66), _shade(hue, saturation, 0.8)
 
 
 class _Theme(QObject):
@@ -104,21 +98,14 @@ class _Theme(QObject):
         """Wear one of COLOURS; anything else means the colour of the month."""
         if colour not in COLOURS:
             colour = list(COLOURS)[datetime.date.today().month - 1]
-        bright, middle, deep = ground_colors(colour)
-        self.ground = mix(bright, middle, 0.5), middle, mix(middle, deep, 0.5)
+        ground, deep, dark = ground_colors(colour)
         accent, accent_hover = accent_colors(colour)
-        dock = mix(deep, "#000000", 0.25)
-
-        def lift(amount):
-            return mix(middle, "#ffffff", amount)
         c = {
-            "bg": middle, "surface": lift(0.09), "raised": lift(0.13), "hover": lift(0.2), "line": lift(0.2),
-            "text": "#ffffff", "muted": lift(0.84), "good": "#c3f7cf", "bad": "#ffcabf",
-            "accent": accent, "accent_hover": accent_hover, "accent_soft": lift(0.24), "on_accent": dock, "focus": "#ffffff",
-            "dock": dock,
+            "bg": ground, "deep": deep, "deeper": mix(deep, dark, 0.45), "line": mix(ground, "#ffffff", 0.3),
+            "text": "#ffffff", "muted": mix(ground, "#ffffff", 0.86), "good": "#c3f7cf", "bad": "#ffd2c8",
+            "accent": accent, "accent_hover": accent_hover, "on_accent": dark, "focus": "#ffffff",
+            "dark": dark, "dark_raised": mix(dark, "#ffffff", 0.14), "dark_muted": mix(dark, "#ffffff", 0.72),
         }
-        c["dock_muted"] = mix(c["dock"], "#ffffff", 0.7)
-        c["dock_raised"] = mix(c["dock"], "#ffffff", 0.14)
         self.colors = c
         if notify:
             self.changed.emit()
@@ -127,8 +114,8 @@ class _Theme(QObject):
 theme = _Theme()
 
 # M PLUS 1 stands in for the Japanese the other two do not have.
-TEXT_FONTS = ["Figtree", "M PLUS 1"]
-DISPLAY_FONTS = ["Barlow Condensed", "M PLUS 1"]
+TEXT_FONTS = ["Saira", "M PLUS 1"]
+DISPLAY_FONTS = ["Saira ExtraCondensed", "Saira ExtraCondensed ExCond", "M PLUS 1"]  # the file goes by either name
 
 
 def load_fonts():
@@ -140,7 +127,7 @@ def load_fonts():
     return font()
 
 
-def font(size=14, weight=500, display=False):
+def font(size=15, weight=500, display=False):
     f = QFont()
     f.setFamilies(DISPLAY_FONTS if display else TEXT_FONTS)
     f.setPixelSize(size)
@@ -156,109 +143,118 @@ def _icon_file(name, color):
     return path.replace("\\", "/")
 
 
+def _pill(height, side):
+    """A fully rounded button. Qt ignores a radius over half the height, so the height is fixed."""
+    inner = height - 4  # the border that shows focus
+    return (f"min-height: {inner}px; max-height: {inner}px; border: 2px solid transparent; "
+            f"border-radius: {height // 2}px; padding: 0 {side}px;")
+
+
 def stylesheet():
     c = theme.colors
     return f"""
 * {{ outline: none; }}
-QWidget {{ color: {c['text']}; font-size: 14px; }}
-QDialog {{ background: {c['bg']}; }}
-#page {{ background: transparent; }}
-#transfers {{ background: {c['surface']}; border-radius: 14px; }}
-#dock {{ background: {c['dock']}; }}
-#dock QLabel {{ color: #ffffff; }}
-#dock #small, #dock #muted {{ color: {c['dock_muted']}; }}
-#dock #bad {{ color: #ffb3a7; }}
-#dock QPushButton {{ color: #ffffff; background: {c['dock_raised']}; }}
-#dock QPushButton:hover {{ background: {mix(c['dock'], '#ffffff', 0.24)}; }}
-#dock QPushButton#quiet, #dock QPushButton#icononly {{ background: transparent; }}
-#dock QPushButton#quiet:hover, #dock QPushButton#icononly:hover, #dock QPushButton#queued:hover {{ background: {c['dock_raised']}; }}
-#dock QPushButton#queued {{ background: transparent; border-radius: 10px; padding: 0; }}
-#dock QPushButton:focus {{ border-color: #ffffff; }}
-#dock QPushButton:disabled {{ color: {mix(c['dock'], '#ffffff', 0.45)}; }}
-#dock QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-size: 16px; border-radius: 22px; padding: 0 20px; }}
-#dock QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
-#dock QPushButton#primary:disabled {{ background: {c['dock_raised']}; color: {c['dock_muted']}; }}
-#dock QProgressBar {{ background: {mix(c['dock'], '#ffffff', 0.22)}; }}
-#device {{ background: {c['dock_raised']}; border-radius: 12px; }}
-QPushButton#cross {{ background: transparent; border: 2px solid transparent; border-radius: 12px; color: rgba(255,255,255,0.8);
-    font-size: 13px; font-weight: 500; padding: 0; }}
-QPushButton#cross:hover {{ color: #ffffff; background: rgba(255,255,255,0.12); }}
-QPushButton#cross:checked {{ color: #ffffff; font-size: 15px; font-weight: 700; }}
-QPushButton#cross:focus {{ border-color: rgba(255,255,255,0.75); }}
-#card {{ background: {c['surface']}; border-radius: 12px; }}
-#title {{ font-family: "Barlow Condensed", "M PLUS 1"; font-size: 38px; font-weight: 700; }}
-#heading {{ font-size: 17px; font-weight: 700; }}
-#strong {{ font-weight: 600; }}
-#muted {{ color: {c['muted']}; }}
-#small {{ color: {c['muted']}; font-size: 13px; }}
-#good {{ color: {c['good']}; font-size: 13px; font-weight: 600; }}
-#bad {{ color: {c['bad']}; font-size: 13px; }}
-#address {{ font-family: "Barlow Condensed"; font-size: 46px; font-weight: 700; color: {c['accent']}; }}
-QToolTip {{ background: {c['raised']}; color: {c['text']}; border: 1px solid {c['line']}; padding: 5px 8px; }}
+QWidget {{ color: {c['text']}; font-size: 15px; }}
+#root, QDialog {{ background: {c['bg']}; }}
+#page, #side {{ background: transparent; }}
+#card {{ background: {c['deep']}; border-radius: 14px; }}
+#toast {{ background: {c['dark']}; border-radius: 14px; }}
+#lead {{ font-size: 18px; }}
+#heading {{ font-size: 20px; font-weight: 700; }}
+#name {{ font-size: 26px; font-weight: 700; }}
+#strong {{ font-size: 18px; font-weight: 600; }}
+#muted, #small {{ color: {c['muted']}; }}
+#small {{ font-size: 14px; }}
+#good {{ color: {c['good']}; font-weight: 600; }}
+#bad {{ color: {c['bad']}; font-size: 14px; }}
+#address {{ font-family: "Saira ExtraCondensed", "Saira ExtraCondensed ExCond"; font-size: 48px; font-weight: 700; }}
+QToolTip {{ background: {c['dark']}; color: {c['text']}; border: none; padding: 6px 9px; }}
 
-QPushButton {{ background: {c['raised']}; border: 2px solid transparent; border-radius: 10px; padding: 8px 14px; font-weight: 600; }}
-QPushButton:hover {{ background: {c['hover']}; }}
-QPushButton:pressed {{ background: {c['line']}; }}
+QPushButton {{ {_pill(40, 18)} background: {c['deep']}; font-weight: 600; }}
+QPushButton:hover {{ background: {c['deeper']}; }}
 QPushButton:focus {{ border-color: {c['focus']}; }}
-QPushButton:disabled {{ color: {mix(c['muted'], c['bg'], 0.45)}; background: {c['surface']}; }}
+QPushButton:disabled {{ color: {mix(c['deep'], '#ffffff', 0.55)}; }}
 QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
-QPushButton#primary:focus {{ border-color: {c['text']}; }}
-QPushButton#primary:disabled {{ background: {c['raised']}; color: {c['muted']}; }}
-QPushButton#danger {{ background: {c['bad']}; color: {ink_on(c['bad'])}; font-weight: 700; }}
-QPushButton#quiet {{ background: transparent; padding: 7px 10px; }}
-QPushButton#quiet:hover {{ background: {c['raised']}; }}
-QPushButton#quiet:checked {{ background: {c['raised']}; }}
-QPushButton#quiet::menu-indicator, QPushButton::menu-indicator {{ image: none; width: 0; }}
-QPushButton#icononly {{ background: transparent; padding: 6px; min-width: 18px; }}
-QPushButton#icononly:hover {{ background: {c['raised']}; }}
-QPushButton#icononly:checked {{ background: {c['accent_soft']}; }}
-QPushButton#segment {{ background: transparent; border-radius: 6px; padding: 6px 14px; color: {c['muted']}; }}
-QPushButton#segment:hover {{ color: {c['text']}; }}
-QPushButton#segment:checked {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
-#segments {{ background: {c['raised']}; border-radius: 8px; }}
-QPushButton#chip {{ background: {c['surface']}; border-radius: 17px; padding: 7px 15px; }}
-QPushButton#chip:hover {{ background: {c['raised']}; }}
+QPushButton#primary:disabled {{ background: {c['deep']}; color: {mix(c['deep'], '#ffffff', 0.55)}; }}
+QPushButton#danger {{ background: #ffffff; color: #a3121f; font-weight: 700; }}
+QPushButton#white {{ background: #ffffff; color: {c['dark']}; }}
+QPushButton#white:hover {{ background: {c['accent']}; }}
+QPushButton#white:focus {{ border-color: {c['dark']}; }}
+QPushButton#white:disabled {{ background: {c['deep']}; color: #ffffff; }}
+QPushButton#link {{ {_pill(36, 0)} background: transparent; text-align: left; }}
+QPushButton#link:hover {{ text-decoration: underline; }}
+QPushButton#icononly {{ {_pill(40, 0)} min-width: 36px; max-width: 36px; background: transparent; }}
+QPushButton#icononly:hover {{ background: {c['deep']}; }}
+QPushButton#insearch {{ {_pill(42, 0)} min-width: 38px; max-width: 38px; background: transparent; }}
+QPushButton#insearch:hover {{ background: {c['accent']}; }}
+QPushButton::menu-indicator {{ image: none; width: 0; }}
+QPushButton#nav {{ {_pill(44, 19)} background: transparent; font-size: 19px; }}
+QPushButton#nav:hover {{ background: {c['deep']}; }}
+QPushButton#nav:checked {{ background: #ffffff; color: {c['dark']}; }}
+QPushButton#nav:focus {{ border-color: {c['accent']}; }}
+QPushButton#segment {{ {_pill(36, 16)} background: transparent; }}
+QPushButton#segment:checked {{ background: {c['accent']}; color: {c['on_accent']}; }}
+#segments {{ background: {c['deep']}; border-radius: 20px; }}
+#card QPushButton, #card QComboBox, #card #segments {{ background: {c['bg']}; }}
+#card QPushButton:hover, #card QComboBox:hover {{ background: {c['deeper']}; }}
+#card QPushButton:disabled {{ background: {c['deeper']}; }}
+#card QPushButton#primary {{ background: {c['accent']}; }}
+#card QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
+#card QPushButton#segment, #card QPushButton#link {{ background: transparent; }}
+#card QPushButton#segment:checked {{ background: {c['accent']}; }}
 
-QLineEdit, QComboBox, QSpinBox {{ background: {c['raised']}; border: 1px solid transparent; border-radius: 8px; padding: 8px 10px;
+#dock {{ background: {c['dark']}; }}
+#dock #small, #dock #muted {{ color: {c['dark_muted']}; font-size: 16px; }}
+#dock QPushButton#link {{ font-size: 16px; }}
+#dock QPushButton#device {{ {_pill(40, 0)} background: transparent; font-size: 20px; font-weight: 700; }}
+#dock QPushButton#device:hover {{ text-decoration: underline; }}
+#dock QPushButton:disabled {{ color: {mix(c['dark'], '#ffffff', 0.45)}; }}
+#dock QPushButton#device:disabled {{ color: {c['text']}; }}
+#dock QPushButton#primary {{ {_pill(54, 28)} font-size: 21px; }}
+#dock QPushButton#primary:disabled {{ background: {c['dark_raised']}; color: {c['dark_muted']}; }}
+
+QLineEdit, QComboBox {{ {_pill(40, 16)} background: {c['deep']};
     selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
 QLineEdit {{ placeholder-text-color: {c['muted']}; }}
 QLineEdit:focus, QComboBox:focus {{ border-color: {c['focus']}; }}
-QLineEdit#big {{ font-size: 17px; padding: 12px 16px; border-radius: 12px; }}
-QComboBox {{ padding-right: 26px; min-height: 18px; }}
-QComboBox::drop-down {{ border: none; width: 26px; }}
-QComboBox::down-arrow {{ image: url({_icon_file('chevron-down', c['muted'])}); width: 14px; height: 14px; }}
-QComboBox QAbstractItemView {{ background: {c['surface']}; border: 1px solid {c['line']}; padding: 4px;
-    selection-background-color: {c['accent_soft']}; selection-color: {c['text']}; }}
+QLineEdit#search {{ {_pill(60, 24)} background: #ffffff; color: {c['dark']}; placeholder-text-color: {mix(c['dark'], '#ffffff', 0.35)};
+    font-size: 21px; font-weight: 600; }}
+QLineEdit#search:focus {{ border-color: {c['accent']}; }}
+QComboBox {{ padding-right: 28px; }}
+QComboBox::drop-down {{ border: none; width: 32px; }}
+QComboBox::down-arrow {{ image: url({_icon_file('chevron-down', c['text'])}); width: 14px; height: 14px; }}
+QComboBox QAbstractItemView {{ background: {c['dark']}; border: none; padding: 6px;
+    selection-background-color: {c['deep']}; selection-color: {c['text']}; }}
 
-QCheckBox {{ spacing: 9px; padding: 3px 0; }}
-QCheckBox::indicator, QListView::indicator {{ width: 17px; height: 17px; border: 1px solid {c['muted']}; border-radius: 5px; background: transparent; }}
+QCheckBox {{ spacing: 11px; padding: 5px 0; }}
+QCheckBox::indicator, QListView::indicator {{ width: 18px; height: 18px; border: 2px solid {c['text']}; border-radius: 4px; background: transparent; }}
 QCheckBox::indicator:checked, QListView::indicator:checked {{ background: {c['accent']}; border-color: {c['accent']};
     image: url({_icon_file('check', c['on_accent'])}); }}
-QCheckBox::indicator:focus {{ border-color: {c['text']}; }}
+QCheckBox::indicator:focus {{ border-color: {c['accent']}; }}
 
-QProgressBar {{ background: {c['raised']}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
-QProgressBar::chunk {{ background: {c['accent']}; border-radius: 3px; }}
-QSlider::groove:horizontal {{ background: {c['raised']}; height: 4px; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: {c['accent']}; width: 16px; margin: -6px 0; border-radius: 8px; }}
+QProgressBar {{ background: {c['deep']}; border: none; max-height: 6px; min-height: 6px; }}
+QProgressBar::chunk {{ background: {c['accent']}; }}
+QSlider {{ min-height: 24px; }}
+QSlider::groove:horizontal {{ background: {c['deep']}; height: 6px; border-radius: 3px; }}
+QSlider::handle:horizontal {{ background: {c['accent']}; width: 18px; margin: -6px 0; border-radius: 9px; }}
 
 QListView, QPlainTextEdit, QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
-QListView#plain::item {{ padding: 9px 10px; border-radius: 7px; }}
-QListView#plain::item:hover {{ background: {c['surface']}; }}
-QListView#plain::item:selected {{ background: {c['accent_soft']}; color: {c['text']}; }}
-QPlainTextEdit {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 8px; padding: 8px; }}
+QListView#plain::item {{ padding: 9px 12px; border-radius: 8px; }}
+QListView#plain::item:hover, QListView#plain::item:selected {{ background: {c['deep']}; color: {c['text']}; }}
+QPlainTextEdit {{ background: {c['deep']}; border-radius: 14px; padding: 12px; }}
 
-QMenu {{ background: {c['surface']}; border: 1px solid {c['line']}; padding: 5px; }}
-QMenu::item {{ padding: 8px 22px 8px 12px; border-radius: 6px; }}
-QMenu::item:selected {{ background: {c['accent_soft']}; }}
-QMenu::item:disabled {{ color: {c['muted']}; }}
-QMenu::separator {{ height: 1px; background: {c['line']}; margin: 5px 8px; }}
-QMenu::indicator {{ width: 14px; height: 14px; margin-left: 6px; }}
+QMenu {{ background: {c['dark']}; border: none; padding: 8px; }}
+QMenu::item {{ padding: 9px 24px 9px 14px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {c['deep']}; }}
+QMenu::item:disabled {{ color: {c['dark_muted']}; }}
+QMenu::separator {{ height: 1px; background: {c['dark_raised']}; margin: 6px 10px; }}
+QMenu::indicator {{ width: 14px; height: 14px; margin-left: 8px; }}
 QMenu::indicator:checked {{ image: url({_icon_file('check', c['accent'])}); }}
 
-QScrollBar:vertical {{ background: transparent; width: 11px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: {c['hover']}; border-radius: 3px; min-height: 36px; }}
-QScrollBar::handle:vertical:hover {{ background: {c['muted']}; }}
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px 0 2px 2px; }}
+QScrollBar::handle:vertical {{ background: {c['deep']}; border-radius: 4px; min-height: 40px; }}
+QScrollBar::handle:vertical:hover {{ background: {c['deeper']}; }}
 QScrollBar:horizontal {{ height: 0; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; border: none; height: 0; width: 0; }}
 """

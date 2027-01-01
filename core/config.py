@@ -47,7 +47,7 @@ class Settings:
     backup_dir: str = ""
     custom_folders: list = field(default_factory=list)
     recent_searches: list = field(default_factory=list)
-    developer: bool = False          # unlocked by clicking the logo seven times
+    developer: bool = False          # unlocked by clicking the version in Settings seven times
 
     @classmethod
     def load(cls, path=None):

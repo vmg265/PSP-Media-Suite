@@ -13,6 +13,7 @@ from ui.widgets import draw_cover, draw_placeholder, to_qimage
 KIND_ICONS = {"audio": "music", "video": "film", "photo": "image"}
 SHAPES = {"audio": 1.0, "video": 0.75, "photo": 0.75}  # height / width of a tile's picture
 COVER_PIXELS = 360
+FRAME = 5  # around a tile's picture, filled when it is selected
 MAX_COVERS = 600
 
 MEDIA = Qt.ItemDataRole.UserRole + 1
@@ -126,14 +127,14 @@ class MediaDelegate(QStyledItemDelegate):
         focused = bool(option.state & QStyle.StateFlag.State_HasFocus) and self.view.keyboard and self.view.hasFocus()
         painter.save()
         painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
-        box = QRectF(option.rect).adjusted(3, 2, -3, -2)
+        box = QRectF(option.rect).adjusted(0, 2, -4, -2)
         if self.view.grid:
             self._paint_tile(painter, box.toRect(), media, selected, hovered, focused)
         else:
             if selected or hovered or focused:
-                painter.setPen(QPen(QColor(theme.focus), 1.6) if focused else Qt.PenStyle.NoPen)
-                painter.setBrush(QColor(theme.accent_soft if selected else theme.raised))
-                painter.drawRoundedRect(box, 9, 9)
+                painter.setPen(QPen(QColor(theme.focus), 2) if focused else Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(theme.deep))
+                painter.drawRoundedRect(box, 8, 8)
             self._paint_row(painter, box.toRect(), media)
         painter.restore()
 
@@ -152,28 +153,23 @@ class MediaDelegate(QStyledItemDelegate):
         painter.drawText(rect, align | Qt.AlignmentFlag.AlignVCenter, shown)
 
     def _paint_tile(self, painter, box, media, selected, hovered, focused):
-        name, artist, length, size = self._texts(media)
-        inner = box.adjusted(8, 8, -8, -8)
+        if media.kind == "audio":
+            cache.tag(media, self._ready)  # not shown here, but the filter also looks for artists
+        inner = box.adjusted(FRAME, FRAME, -FRAME, 0)
         picture = QRect(inner.left(), inner.top(), inner.width(), round(inner.width() * SHAPES[media.kind]))
-        self._picture(painter, picture, media, 5, 34)
-        if selected or hovered or focused:  # a frame around the cover, like a sleeve pulled from the shelf
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            color = theme.accent if selected else theme.focus if focused else theme.muted
-            painter.setPen(QPen(QColor(color), 4 if selected else 2))
-            painter.drawRoundedRect(QRectF(picture).adjusted(-4, -4, 4, 4), 8, 8)
-            if selected and focused:
-                painter.setPen(QPen(QColor(theme.focus), 1.2))
-                painter.drawRoundedRect(QRectF(picture).adjusted(-6.5, -6.5, 6.5, 6.5), 10, 10)
-        line = QRect(inner.left(), picture.bottom() + 10, inner.width(), 21)
-        self._text(painter, line, name, 15, weight=700)
-        self._text(painter, line.translated(0, 20), artist or size, 13, theme.muted)
+        if selected or hovered or focused:  # a frame behind the cover
+            painter.setPen(QPen(QColor(theme.focus), 2) if focused else Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.accent if selected else theme.deep))
+            painter.drawRoundedRect(QRectF(picture).adjusted(-FRAME, -FRAME, FRAME, FRAME), 9, 9)
+        self._picture(painter, picture, media, 4, 34)
+        self._text(painter, QRect(inner.left(), picture.bottom() + FRAME + 3, inner.width(), 22), media.stem, 15, weight=600)
 
     def _paint_row(self, painter, box, media):
         name, artist, length, size = self._texts(media)
         h = box.height() - 10
         w = h if media.kind == "audio" else round(h * 4 / 3)
         picture = QRect(box.left() + 8, box.top() + 5, w, h)
-        self._picture(painter, picture, media, 5, 18)
+        self._picture(painter, picture, media, 4, 18)
         right = box.right() - 12
         size_rect = QRect(right - 74, box.top(), 74, box.height())
         self._text(painter, size_rect, size, 13, theme.muted, align=Qt.AlignmentFlag.AlignRight)
@@ -222,9 +218,9 @@ class MediaView(QListView):
         width = max(200, self.viewport().width())
         if not self.grid:
             return QSize(width, 52)
-        columns = max(2, (width - 2) // (196 if self.kind == "audio" else 230))
+        columns = max(3 if width > 420 and self.kind == "audio" else 2, width // (195 if self.kind == "audio" else 240))
         cell = (width - 2) // columns
-        return QSize(cell, round((cell - 22) * SHAPES[self.kind]) + 74)
+        return QSize(cell, round((cell - 4 - 2 * FRAME) * SHAPES[self.kind]) + 50)
 
     def _relayout(self):
         self.setGridSize(self.cell_size())

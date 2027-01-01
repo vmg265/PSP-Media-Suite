@@ -10,14 +10,15 @@ import pytest  # noqa: E402
 pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QTimer, QUrl  # noqa: E402
-from PySide6.QtGui import QColor, QDropEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
+from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QUrl  # noqa: E402
+from PySide6.QtGui import QColor, QDropEvent, QFontInfo, QFontMetricsF  # noqa: E402
+from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QScrollArea  # noqa: E402
 
 from core import downloader, media_manager  # noqa: E402
 from core.config import Settings  # noqa: E402
 from ui import widgets  # noqa: E402
-from ui.theme import COLOURS, accent_colors, contrast, ground_colors, theme  # noqa: E402
+from ui.nav import SettingsLinks  # noqa: E402
+from ui.theme import COLOURS, accent_colors, contrast, font, ground_colors, load_fonts, theme  # noqa: E402
 from ui.pages import library as library_page, playlists as playlists_page  # noqa: E402
 
 
@@ -25,6 +26,7 @@ from ui.pages import library as library_page, playlists as playlists_page  # noq
 def qt():
     app = QApplication.instance() or QApplication([])
     app.setStyle("Fusion")
+    app.setFont(load_fonts())  # layouts depend on the real letters
     return app
 
 
@@ -81,14 +83,17 @@ def test_drop_sync_and_see_it_in_the_library(window, samples, drive):
     window.dropEvent(QDropEvent(QPointF(9, 9), Qt.DropAction.CopyAction, mime, Qt.MouseButton.LeftButton,
                                 Qt.KeyboardModifier.NoModifier, QEvent.Type.Drop))
     wait(lambda: len(state.engine.items) == 4)
-    assert window.dock.all.text() == "Queue (4)"
+    assert window.dock.all.text() == "4 waiting"
     window.dock.sync.click()
     assert window.dock.sync.text() == "Stop"
+    queue = window.pages["queue"]
+    assert window.stack.currentWidget() is queue and queue.title.text().endswith("%")
     wait(lambda: not state.engine.running and len(state.library["audio"]) == 5, 60)
     assert all(i.finished for i in state.engine.items)
-    assert window.dock.all.text() == "Queue (0)" and not window.dock.sync.isEnabled()
+    assert window.dock.all.text() == "All copied" and not window.dock.sync.isEnabled()
+    wait(lambda: queue.title.text() == "Queue")
     assert (drive / "VIDEO" / "square60.mp4").exists() and (drive / "PICTURE" / "tall.jpg").exists()
-    assert "5 songs" in window.pages["audio"].total.text()
+    assert "5 songs" in window.pages["audio"].about.text()
 
 
 def test_search_adds_to_queue_once_and_marks_what_is_there(window, monkeypatch):
@@ -188,35 +193,64 @@ def test_every_page_recoloured_and_narrow(window):
     page = window.pages["audio"]
     window.go("audio")
     QApplication.processEvents()
-    controls = (page.total, page.find, page.options)
-    assert all(w.isVisible() for w in controls)
-    assert all(a.geometry().right() < b.geometry().left() for a, b in zip(controls, controls[1:]))
-    bar = window.crossbar
-    assert bar.items["playlists"].geometry().right() < bar.more.geometry().left()
-    assert bar.more.geometry().right() <= window.width()
+    assert all(w.isVisible() for w in (page.about, page.find, page.options))
+    select(page, "One")
+    QApplication.processEvents()
+    side = page._side.contentsRect()
+    for w in (page.b_playlist, page.b_cover, page.b_rename, page.b_delete):
+        assert w.isVisible() and side.contains(w.mapTo(page._side, w.rect().bottomRight())), w.text()
+    words = list(window.nav.items.values())
+    assert all(a.geometry().right() < b.geometry().left() for a, b in zip(words, words[1:]))
+    assert words[-1].geometry().right() <= window.width()
+
+
+def test_big_titles_fit_their_column(window):
+    for size in ((900, 620), (1320, 820), (1900, 1000)):
+        window.resize(*size)
+        for key, page in window.pages.items():
+            window.go(key)
+            QApplication.processEvents()
+            letters = QFontMetricsF(font(page.title._size, 700, display=True))
+            assert letters.horizontalAdvance(page.title.text()) <= page.title.width() + 1, (size, key)
+
+
+def test_nothing_runs_off_the_side_of_a_small_window(window, monkeypatch):
+    window.state.set_developer(True)
+    window.resize(900, 620)
+    window.pages["wireless"].address.setText("http://192.168.100.100:8080")
+    window.pages["wireless"].address.show()
+    for key in ("settings", "backup", "wireless", "developer"):
+        window.go(key)
+        QApplication.processEvents()
+        scroll = window.pages[key].findChild(QScrollArea)
+        assert scroll.widget().minimumSizeHint().width() <= scroll.viewport().width(), key
+        for box in window.pages[key].findChildren(QComboBox):
+            longest = max(box.fontMetrics().horizontalAdvance(box.itemText(n)) for n in range(box.count()))
+            assert longest + 50 <= box.width(), box.accessibleName()
+    window.go("audio")
+    page = window.pages["audio"]
+    monkeypatch.setattr(media_manager.MediaFile, "stem", "A Song Title So Long That It Never Fits on One Line of Anything")
+    select(page, *{f.stem for f in page.view.media_model.files[:1]})
+    page.view.clearSelection()
+    page.view.selectionModel().select(page.view.media_model.index(0, 0), page.view.selectionModel().SelectionFlag.Select)
+    text = page.selected_text
+    assert text.text().endswith("…")
+    wait(lambda: text.heightForWidth(text.width()) <= text.height(), 2)  # the layout settles in a few passes
 
 
 def pick(menu, text):
     next(a for a in menu.actions() if a.text() == text).trigger()
 
 
-def test_more_holds_the_other_pages(window):
-    bar = window.crossbar
-    assert [a.text() for a in bar.more_menu().actions()] == ["Backup", "Wireless", "Settings"]
-    pick(bar.more_menu(), "Wireless")
-    assert window.stack.currentWidget() is window.pages["wireless"] and bar.more.isChecked()
-    window.go("audio")
-    # Closing the menu without choosing keeps Music marked.
-    opened = []
-
-    def dismiss():
-        menu = QApplication.activePopupWidget()
-        opened.append(menu)
-        menu.close()
-    QTimer.singleShot(50, dismiss)
-    bar.more.click()
-    assert opened
-    assert bar.items["audio"].isChecked() and not bar.more.isChecked()
+def test_settings_pages_link_to_each_other(window):
+    window.nav.items["settings"].click()
+    assert window.stack.currentWidget() is window.pages["settings"]
+    links = window.pages["settings"]._side.findChild(SettingsLinks)
+    assert [b.text() for b in links.items.values() if b.isVisible()] == ["General", "Backup", "Wireless"]
+    links.items["wireless"].click()
+    assert window.stack.currentWidget() is window.pages["wireless"]
+    assert window.nav.items["settings"].isChecked() and not window.nav.items["audio"].isChecked()
+    assert links.items["settings"].isChecked() and not links.items["wireless"].isChecked()
 
 
 def test_library_options_sort_and_change_the_layout(window):
@@ -233,14 +267,18 @@ def test_library_options_sort_and_change_the_layout(window):
     assert not page.view.grid and window.state.settings.library_view == "list"
 
 
-def test_queue_panel_opens_and_closes(window, samples):
+def test_queue_page_lists_and_clears(window, samples):
     window.state.queue_files([str(samples / "ready.mp3")])
     wait(lambda: window.state.engine.items)
-    assert not window.queue.isVisible()
+    page = window.pages["queue"]
     window.dock.all.click()
-    assert window.queue.isVisible() and len(window.queue._rows) == 1
-    window.state.engine.clear()
-    wait(lambda: not window.queue.isVisible())
+    assert window.stack.currentWidget() is page and len(page._rows) == 1
+    assert page.about.text() == "1 waiting" and not any(b.isChecked() for b in window.nav.items.values())
+    row = next(iter(page._rows.values()))
+    assert row.bar.isHidden()
+    pick(row.menu(), "Remove")
+    wait(lambda: not page._rows)
+    assert page.stack.currentIndex() == 1 and window.dock.all.isHidden()
 
 
 def test_sync_button_fits_everything_it_says(window):
@@ -252,14 +290,14 @@ def test_sync_button_fits_everything_it_says(window):
 
 
 def test_seven_clicks_unlock_developer_mode(window):
-    logo = window.crossbar.logo
+    version = window.pages["settings"].version
 
     def listed():
-        return "Developer" in [a.text() for a in window.crossbar.more_menu().actions()]
+        return not window.pages["settings"]._side.findChild(SettingsLinks).items["developer"].isHidden()
     for _ in range(6):
-        logo.click()
+        version.click()
     assert not window.state.settings.developer and "1 more click" in window.toast._text.text()
-    logo.click()
+    version.click()
     assert window.state.settings.developer and listed()
     assert window.stack.currentWidget() is window.pages["developer"]
     window.state.set_developer(False)
@@ -283,26 +321,33 @@ def test_demo_psp_can_be_pulled_out_during_a_sync(window, tmp_path, monkeypatch)
     wait(lambda: not state.device.demo)
 
 
+def test_bundled_fonts_are_the_ones_used(qt):
+    assert QFontInfo(font()).family().startswith("Saira")
+    assert QFontInfo(font(100, 700, display=True)).family().startswith("Saira ExtraCondensed")
+    narrow, normal = (QFontMetricsF(font(100, 700, display=d)).horizontalAdvance("Playlists") for d in (True, False))
+    assert narrow < normal * 0.7
+
+
 def test_every_background_keeps_white_text_readable():
     for key in COLOURS:
         for shade in ground_colors(key):
             assert contrast(shade, "#ffffff") >= 4.5, key
         theme.apply(key, notify=False)
-        for ground in ("bg", "surface", "raised"):
+        for ground in ("bg", "deep", "deeper"):
             for ink in ("text", "muted"):
                 assert contrast(getattr(theme, ground), getattr(theme, ink)) >= 4.5, (key, ground, ink)
 
 
-def test_accent_follows_the_background_and_stands_out():
+def test_every_colour_is_a_step_of_the_background():
     for key, (_, hue, _) in COLOURS.items():
         theme.apply(key, notify=False)
-        for accent in accent_colors(key):
-            turn = abs(QColor(accent).hslHue() - hue)
-            assert min(turn, 360 - turn) <= 3, key
-            assert contrast(accent, theme.on_accent) >= 7, key
-        assert theme.accent == accent_colors(key)[0]
-        for ground in (*theme.ground, theme.surface, theme.dock):
+        for color in (*ground_colors(key), *accent_colors(key)):
+            turn = abs(QColor(color).hslHue() - hue)
+            assert min(turn, 360 - turn) <= 6, (key, color)
+        assert contrast(theme.accent, theme.on_accent) >= 7, key
+        for ground in (theme.bg, theme.deep, theme.dark):
             assert contrast(theme.accent, ground) >= 4, (key, ground)
+        assert contrast(theme.dark, theme.dark_muted) >= 4.5, key
     assert len({accent_colors(key)[0] for key in COLOURS}) == len(COLOURS)
 
 

@@ -4,16 +4,16 @@ import os
 
 from PySide6.QtCore import QPoint, QUrl, Qt
 from PySide6.QtGui import QActionGroup, QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QMenu, QStackedWidget
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QMenu, QStackedWidget, QVBoxLayout, QWidget
 
 from core import media_manager
 from core.config import format_size
 from core.device import get_media_dir
 from ui.cover_editor import CoverEditor
-from ui.media_view import KIND_ICONS, MediaView, cache
+from ui.media_view import MediaView, cache
 from ui.pages.base import Page
 from ui.state import run_async
-from ui.widgets import Button, EmptyState, ask_text, confirm, label
+from ui.widgets import Button, ElidedLabel, EmptyState, ask_text, confirm, label
 
 TITLES = {"audio": "Music", "video": "Videos", "photo": "Photos"}
 NOUNS = {"audio": ("song", "songs"), "video": ("video", "videos"), "photo": ("photo", "photos")}
@@ -31,21 +31,22 @@ def count(n, kind):
 
 class LibraryPage(Page):
     def __init__(self, state, kind):
-        super().__init__(state)
+        super().__init__(state, TITLES[kind])
         self.kind = kind
         self.sort_by = next(iter(SORTS))
-        # Tiles have their own padding, so the grid starts further left to line up with the text above it.
-        self.body.setContentsMargins(23, 6, 28, 0)
-        self.header.setContentsMargins(11, 0, 0, 0)
-        self.total = label(name="muted")
-        self.header.addWidget(self.total, 1)
 
-        self.find = QLineEdit(placeholderText=f"Search {TITLES[kind].lower()}")
+        tools = QHBoxLayout()
+        tools.setSpacing(4)
+        self.find = QLineEdit(placeholderText="Filter")
+        self.find.setAccessibleName(f"Filter {TITLES[kind].lower()}")
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self.refresh)
         self.options = Button(icon="sliders-horizontal", style="icononly", tip="Sort and view", on_click=self._open_options)
-        for w in (self.find, self.options):
-            self.header.addWidget(w)
+        tools.addWidget(self.find, 1)
+        tools.addWidget(self.options)
+        self.side.addSpacing(6)
+        self.side.addLayout(tools)
+        self.side.addStretch(1)
 
         self.stack = QStackedWidget()
         self.view = MediaView(kind, state.settings.library_view == "grid")
@@ -54,30 +55,37 @@ class LibraryPage(Page):
         self.view.customContextMenuRequested.connect(self._context_menu)
         self.view.activated_media.connect(self._open)
         self.view.selectionModel().selectionChanged.connect(self._selection_changed)
-        self.empty = EmptyState(KIND_ICONS[kind], "", "")
+        self.empty = EmptyState()
         self.stack.addWidget(self.view)
         self.stack.addWidget(self.empty)
         self.body.addWidget(self.stack, 1)
 
-        self.actions = QFrame(objectName="card")
-        row = QHBoxLayout(self.actions)
-        row.setContentsMargins(14, 7, 7, 7)
-        self.selected_text = label(name="strong")
-        row.addWidget(self.selected_text, 1)
-        self.b_playlist = Button("Add to playlist", style="quiet", on_click=self._playlist_menu)
-        self.b_cover = Button("Change cover", style="quiet", on_click=self.edit_cover)
-        self.b_rename = Button("Rename", style="quiet", on_click=self.rename)
-        self.b_delete = Button("Delete", style="quiet", on_click=self.delete)
-        for b in (self.b_playlist, self.b_cover, self.b_rename, self.b_delete):
-            row.addWidget(b)
+        # What is selected, and what can be done with it
+        self.actions = QWidget()
+        col = QVBoxLayout(self.actions)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(2)
+        self.selected_text = label(name="name", wrap=True)
+        self.selected_about = ElidedLabel(name="lead")
+        col.addWidget(self.selected_text)
+        col.addWidget(self.selected_about)
+        col.addSpacing(10)
+        self.b_playlist = Button("Add to playlist", on_click=self._playlist_menu)
+        self.b_cover = Button("Cover", tip="Change the cover", on_click=self.edit_cover)
+        self.b_rename = Button("Rename", on_click=self.rename)
+        self.b_delete = Button("Delete", on_click=self.delete)
+        for pair in ((self.b_playlist, self.b_cover), (self.b_rename, self.b_delete)):
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            for b in pair:
+                row.addWidget(b)
+            row.addStretch(1)
+            col.addLayout(row)
+            col.addSpacing(6)
         self.b_playlist.setVisible(kind != "photo")
         self.b_cover.setVisible(kind != "photo")
         self.actions.hide()
-        actions = QHBoxLayout()
-        actions.setContentsMargins(11, 0, 0, 0)
-        actions.addWidget(self.actions)
-        self.body.addLayout(actions)
-        self.body.addSpacing(12)
+        self.side.addWidget(self.actions)
 
         for keys, action in ((QKeySequence.StandardKey.Delete, self.delete), (Qt.Key.Key_F2, self.rename)):
             QShortcut(QKeySequence(keys), self.view, action, context=Qt.ShortcutContext.WidgetShortcut)
@@ -91,11 +99,7 @@ class LibraryPage(Page):
         grid = self.state.settings.library_view == "grid"
         if grid != self.view.grid:  # changed on another page
             self.view.set_grid(grid)
-        self.view.setFocus(Qt.FocusReason.OtherFocusReason)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.find.setFixedWidth(260 if self.width() >= 1100 else 170)
+        (self.view if self.view.isVisibleTo(self) else self).setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _library_changed(self, kind):
         if kind == self.kind:
@@ -114,7 +118,7 @@ class LibraryPage(Page):
                                                   self.view.selectionModel().SelectionFlag.Select)
         self._selection_changed()
         size = format_size(sum(f.size for f in files))
-        self.total.setText(f"{count(len(files), self.kind)}, {size}" if files else "")
+        self.about.setText(f"{count(len(files), self.kind)}, {size}" if files else "")
         self._refresh_empty(files, shown)
 
     def _search_text(self, media):
@@ -129,15 +133,15 @@ class LibraryPage(Page):
         if shown:
             return
         if not self.state.device:
-            self.empty.set("usb", "Connect your PSP",
+            self.empty.set("Connect your PSP",
                            "Plug in the USB cable, then choose Settings → USB Connection on the PSP. "
                            "A memory card in a card reader works too.")
         elif self.kind in self.state.loading:
-            self.empty.set(KIND_ICONS[self.kind], "Reading your PSP…", "")
+            self.empty.set("Reading your PSP…", "")
         elif files:
-            self.empty.set("search", "No matches", f"None of your {noun} match “{self.find.text().strip()}”.")
+            self.empty.set("No matches", f"None of your {noun} match “{self.find.text().strip()}”.")
         else:
-            self.empty.set(KIND_ICONS[self.kind], f"No {noun} yet",
+            self.empty.set(f"No {noun} yet",
                            f"Drop {noun} onto this window" + (
                                " and press Sync." if self.kind == "photo" else ", or find some, and press Sync."))
 
@@ -178,7 +182,17 @@ class LibraryPage(Page):
     def _selection_changed(self, *_):
         files = self.view.selected_media()
         self.actions.setVisible(bool(files))
-        self.selected_text.setText(f"{len(files)} selected, {format_size(sum(f.size for f in files))}" if files else "")
+        size = format_size(sum(f.size for f in files))
+        if len(files) == 1:
+            # Two lines at most; words rarely fill a line, hence less than twice the width.
+            room = round(self._side.width() * 1.7)
+            self.selected_text.setText(self.selected_text.fontMetrics().elidedText(
+                files[0].stem, Qt.TextElideMode.ElideRight, room))
+            artist = self.kind == "audio" and cache.tag(files[0], self._selection_changed).get("artist")
+            self.selected_about.setText(artist or size)
+        elif files:
+            self.selected_text.setText(f"{len(files)} selected")
+            self.selected_about.setText(size)
         self.b_rename.setEnabled(len(files) == 1)
         self.b_cover.setEnabled(len(files) == 1 and (self.kind == "video" or files[0].name.lower().endswith(".mp3")))
 

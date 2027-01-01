@@ -6,6 +6,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout
 
 from core.config import get_local_ip
+from ui.nav import SettingsLinks
 from ui.pages.base import Page
 from ui.widgets import Button, Card, label
 
@@ -20,23 +21,22 @@ STEPS = (
 class WirelessPage(Page):
     def __init__(self, state):
         super().__init__(state, "Wireless")
-        self.header.addStretch(1)
+        self.side.addWidget(SettingsLinks(state, "wireless"))
+        self.side.addStretch(1)
         col = self.scrolling_column()
         col.addWidget(label("Search and download straight from the PSP's web browser, without a cable. "
                             "This computer does the converting, so leave the app open.", "muted", wrap=True))
         card = Card(spacing=12)
         row = QHBoxLayout()
-        self.status = label(name="heading")
+        self.status = label(name="heading", wrap=True)
         row.addWidget(self.status, 1)
         self.toggle = Button(style="primary", on_click=self._toggle)
+        self.copy = Button("Copy", on_click=self._copy)
+        row.addWidget(self.copy)
         row.addWidget(self.toggle)
         card.body.addLayout(row)
-        address = QHBoxLayout()
         self.address = label(name="address", selectable=True)
-        address.addWidget(self.address, 1)
-        self.copy = Button("Copy", "copy", "quiet", on_click=self._copy)
-        address.addWidget(self.copy)
-        card.body.addLayout(address)
+        card.body.addWidget(self.address)
         self.problem = label(name="bad", wrap=True)
         card.body.addWidget(self.problem)
         col.addWidget(card)
