@@ -104,6 +104,16 @@ v1.6 PSP-MS onwards added creating a new , and managing items inside a, playlist
 </p>
 (video shows v1.3 only, latest v1.4 and above brings new changes which you can learn about in the releases page)
 
+# Run v2 from source on Linux or a Chromebook
+Open a terminal and run:
+
+```bash
+git clone -b v2 https://github.com/vmg265/PSP-Media-Suite.git ~/PSP-Media-Suite-v2
+bash ~/PSP-Media-Suite-v2/install-from-source.sh
+```
+
+It adds "PSP Media Suite 2" to the app menu and leaves an installed release alone. To update, run `git pull` in that folder and the installer again.
+
 # Build from source Instructions -
 WINDOWS:
 1. Open CMD and download the source:

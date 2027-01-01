@@ -22,11 +22,11 @@ deno
 deno.exe
 
 # Temporary conversion artifacts
-temp.*
-temp_raw*
-cover*
+/temp.*
+/temp_raw*
+/cover*.jpg
 *.thm_temp
-web_out/
+/web_out/
 
 # Environments
 .env
