@@ -1,6 +1,6 @@
 name: yt-dlp Release
 
-# Every Monday: if yt-dlp has a new version, release what is on main with it, as v1.8.3.1, v1.8.3.2 and so on
+# Every Monday: if yt-dlp has a new version, release what is on main with it, as v1.8.3.<date>.<time>
 on:
   schedule:
     - cron: '23 3 * * 1'

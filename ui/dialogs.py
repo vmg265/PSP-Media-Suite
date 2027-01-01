@@ -6,6 +6,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk, simpledialog
 from PIL import Image, ImageTk
+from yt_dlp.version import __version__ as YTDLP_VERSION
 from ui.theme import Theme, FONT_BODY, FONT_MONO, FONT_SMALL
 from ui.components import create_flat_btn
 from core.config import get_resource_path, APP_VERSION
@@ -410,7 +411,8 @@ def show_about_dialog(parent, current_browser, is_dark_mode, on_theme_change, on
             pass
 
     tk.Label(inner, text="PSP Media Suite", font=("Segoe UI", 13, "bold"), fg=Theme.TEXT, bg=Theme.SURFACE).pack()
-    tk.Label(inner, text=f"{APP_VERSION}  ·  PlayStation Portable Suite", font=("Segoe UI", 8), fg=Theme.TEXT_DIM, bg=Theme.SURFACE).pack(pady=(2, 12))
+    tk.Label(inner, text=f"Version {APP_VERSION.lstrip('v')}", font=("Segoe UI", 9), fg=Theme.TEXT, bg=Theme.SURFACE).pack(pady=(2, 0))
+    tk.Label(inner, text=f"yt-dlp {YTDLP_VERSION}", font=("Segoe UI", 8), fg=Theme.TEXT_DIM, bg=Theme.SURFACE).pack(pady=(0, 12))
 
     # Action Buttons: Activity Logs and Troubleshooter
     if on_show_logs:

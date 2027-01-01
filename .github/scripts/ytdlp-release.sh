@@ -1,7 +1,8 @@
 #!/bin/bash
-# Releases what is on main with a fourth number (v1.8.3 -> v1.8.3.1 -> v1.8.3.2) when yt-dlp has a new version.
-# The first three numbers are never touched: those versions are made by hand.
-# Does nothing otherwise. With DRY_RUN=true it only says what it would do.
+# Releases what is on main when yt-dlp has a new version, and does nothing otherwise.
+# Such a release is the last one made by hand plus the date and time in UTC: v1.8.3 -> v1.8.3.20270104.0323.
+# That sorts after v1.8.3 and before v1.8.4, and the first three numbers are never touched.
+# With DRY_RUN=true it only says what it would do.
 set -euo pipefail
 
 say() {
@@ -13,14 +14,20 @@ fail() { echo "::error::$1"; exit 1; }
 # A tag pushed by a workflow does not start other workflows, so the build is started directly.
 # It publishes the release once the Windows, Linux and Mac builds have all worked.
 build() {
-    gh workflow run cloud-compiler.yml --ref "v$1" \
-        -f notes="Automatic update with yt-dlp $2, to keep YouTube downloads working."
+    local version=$1 ytdlp=$2 stamp=${1#*.*.*.}
+    local made
+    made=$(date -u -d "${stamp:0:8} ${stamp:9:2}:${stamp:11:2}" +'%-d %B %Y, %H:%M UTC')
+    gh workflow run cloud-compiler.yml --ref "v$version" \
+        -f title="v${version%.*.*} ($made)" \
+        -f notes="Automatic update with yt-dlp $ytdlp, to keep YouTube downloads working.
+
+Version $version, made on $made."
 }
 
 current=$(sed -n 's/^APP_VERSION = "v\(.*\)"$/\1/p' core/config.py)
-[[ "$current" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(\.([0-9]+))?$ ]] || fail "APP_VERSION is not a plain release version: $current"
+[[ "$current" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(\.[0-9]{8}\.[0-9]{4})?$ ]] || fail "APP_VERSION is not a plain release version: $current"
 base=${BASH_REMATCH[1]}
-number=${BASH_REMATCH[3]:-0}
+automatic=${BASH_REMATCH[2]}
 shipped=$(tr -d '[:space:]' < ytdlp-version.txt)
 latest=$(curl -fsSL --retry 3 "${PYPI_URL:-https://pypi.org/pypi/yt-dlp/json}" |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["info"]["version"])')
@@ -29,7 +36,7 @@ latest=$(curl -fsSL --retry 3 "${PYPI_URL:-https://pypi.org/pypi/yt-dlp/json}" |
 newest=$(printf '%s\n%s\n' "$shipped" "$latest" | sort -V | tail -1)
 if [ "$newest" = "$shipped" ]; then
     # An earlier run may have made a version whose build then failed.
-    if git rev-parse -q --verify "refs/tags/v$current" > /dev/null && ! gh release view "v$current" > /dev/null 2>&1; then
+    if [ -n "$automatic" ] && ! gh release view "v$current" > /dev/null 2>&1; then
         say "v$current was never published. Building it again."
         if [ "${DRY_RUN:-false}" != true ]; then build "$current" "$shipped"; fi
         exit 0
@@ -38,11 +45,7 @@ if [ "$newest" = "$shipped" ]; then
     exit 0
 fi
 
-while :; do
-    number=$((number + 1))
-    next="$base.$number"
-    git rev-parse -q --verify "refs/tags/v$next" > /dev/null || break
-done
+next="$base.$(date -u +%Y%m%d.%H%M)"
 say "yt-dlp $shipped -> $latest: releasing v$next."
 if [ "${DRY_RUN:-false}" = true ]; then exit 0; fi
 
