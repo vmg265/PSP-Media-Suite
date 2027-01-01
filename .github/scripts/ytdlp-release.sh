@@ -1,5 +1,6 @@
 #!/bin/bash
-# Releases what is on main as the next patch version (v1.8.3 -> v1.8.4) when yt-dlp has a new version.
+# Releases what is on main with a fourth number (v1.8.3 -> v1.8.3.1 -> v1.8.3.2) when yt-dlp has a new version.
+# The first three numbers are never touched: those versions are made by hand.
 # Does nothing otherwise. With DRY_RUN=true it only says what it would do.
 set -euo pipefail
 
@@ -17,7 +18,9 @@ build() {
 }
 
 current=$(sed -n 's/^APP_VERSION = "v\(.*\)"$/\1/p' core/config.py)
-[[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "APP_VERSION is not a plain release version: $current"
+[[ "$current" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(\.([0-9]+))?$ ]] || fail "APP_VERSION is not a plain release version: $current"
+base=${BASH_REMATCH[1]}
+number=${BASH_REMATCH[3]:-0}
 shipped=$(tr -d '[:space:]' < ytdlp-version.txt)
 latest=$(curl -fsSL --retry 3 "${PYPI_URL:-https://pypi.org/pypi/yt-dlp/json}" |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["info"]["version"])')
@@ -35,11 +38,9 @@ if [ "$newest" = "$shipped" ]; then
     exit 0
 fi
 
-base=${current%.*}
-patch=${current##*.}
 while :; do
-    patch=$((patch + 1))
-    next="$base.$patch"
+    number=$((number + 1))
+    next="$base.$number"
     git rev-parse -q --verify "refs/tags/v$next" > /dev/null || break
 done
 say "yt-dlp $shipped -> $latest: releasing v$next."
