@@ -7,12 +7,25 @@ apps="$HOME/.local/share/applications"
 icons="$HOME/.local/share/icons/hicolor/512x512/apps"
 
 if command -v apt-get >/dev/null; then
-    echo "Installing what the app needs (this may ask for your password)..."
-    # One broken software source from another program must not stop this: the packages come from
-    # the system's own sources, and the next command fails by itself if those are the problem.
-    sudo apt-get update -q || echo "Note: some software sources could not be refreshed. Carrying on."
-    sudo apt-get install -y -q python3-venv ffmpeg libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 \
-        libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0
+    packages=(python3-venv ffmpeg libegl1 libgl1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4
+        libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0)
+    missing() {
+        for p in "${packages[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || echo "$p"
+        done
+    }
+    # Only ask apt when something is missing, and judge it by the result: it also reports an error
+    # when a program that has nothing to do with this one is broken.
+    if [ -n "$(missing)" ]; then
+        echo "Installing what the app needs (this may ask for your password)..."
+        sudo apt-get update -q || echo "Note: some software sources could not be refreshed. Carrying on."
+        sudo apt-get install -y -q $(missing) || true
+        if [ -n "$(missing)" ]; then
+            echo "These packages could not be installed:" $(missing)
+            echo "Install them with apt, then run this again."
+            exit 1
+        fi
+    fi
 else
     echo "Note: this system has no apt. Install Python 3.10 or newer and FFmpeg yourself if they are missing."
 fi
