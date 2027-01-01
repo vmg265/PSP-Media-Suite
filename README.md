@@ -158,3 +158,8 @@ The code is split in two: `core/` does the work and knows nothing about the inte
 - Resize options for each video in the queue (done in v2)
 - Photos upload (done in v2)
 - Android app with USB OTG, SD card and Wi-Fi FTP support (in development)
+
+# Licence
+PSP Media Suite is free software under the [GNU General Public License v3.0](LICENSE). You may use, share and change it, as long as versions you share stay under the same licence and come with their source code.
+
+It includes or uses other projects under their own licences, among them FFmpeg, yt-dlp, Deno, PySide6 (Qt) and mutagen on the desktop, and youtubedl-android, libaums and Apache Commons Net on Android. The icons are from Lucide (ISC). The fonts Figtree, Barlow Condensed and M PLUS 1 are under the SIL Open Font License; their licence texts are in `assets/fonts`.

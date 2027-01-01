@@ -134,6 +134,7 @@ jobs:
           cp Icon.png linux_package/
           cp install.sh linux_package/ || true
           cp Installation_instructions.txt linux_package/ || true
+          cp LICENSE linux_package/
           cd linux_package
           zip -r ../PSP-Media-Suite-Linux.zip .
 
@@ -184,6 +185,7 @@ jobs:
           mkdir mac_package
           cp -r dist/PSP-Media-Suite-Mac.app mac_package/
           cp Installation_instructions.txt mac_package/ || true
+          cp LICENSE mac_package/
           cd mac_package
           zip -r ../PSP-Media-Suite-Mac.zip .
 
@@ -264,5 +266,6 @@ jobs:
             artifacts/PSP-Media-Suite-Android/PSP-Media-Suite-Android.apk
             artifacts/PSP-Media-Suite-Android/PSP-Media-Suite-Android-32bit.apk
             Installation_instructions.txt
+            LICENSE
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
