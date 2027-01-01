@@ -18,7 +18,7 @@ from core import downloader, media_manager  # noqa: E402
 from core.config import Settings  # noqa: E402
 from ui import widgets  # noqa: E402
 from ui.nav import SettingsLinks  # noqa: E402
-from ui.scale import LARGEST, scale_for  # noqa: E402
+from ui.scale import LAPTOP, LARGEST, SMALLEST, scale_for  # noqa: E402
 from ui.theme import COLOURS, accent_colors, contrast, font, ground_colors, ink_colors, load_fonts, luminance, px, theme  # noqa: E402
 from ui.pages import library as library_page, playlists as playlists_page  # noqa: E402
 
@@ -189,7 +189,7 @@ def test_every_page_recoloured_and_narrow(window):
         for key in window.pages:
             window.go(key)
             assert not window.grab().isNull()
-    window.resize(900, 620)
+    window.resize(820, 560)
     QApplication.processEvents()
     page = window.pages["audio"]
     window.go("audio")
@@ -223,7 +223,7 @@ def choices_fit(page):
 
 def test_nothing_runs_off_the_side_of_a_small_window(window, monkeypatch):
     window.state.set_developer(True)
-    window.resize(900, 620)
+    window.resize(820, 560)
     window.pages["wireless"].address.setText("http://192.168.100.100:8080")
     window.pages["wireless"].address.show()
     for key in ("settings", "backup", "wireless", "developer"):
@@ -243,43 +243,70 @@ def test_nothing_runs_off_the_side_of_a_small_window(window, monkeypatch):
     wait(lambda: text.heightForWidth(text.width()) <= text.height(), 2)  # the layout settles in a few passes
 
 
-def test_scale_grows_with_the_window_but_slower():
-    assert scale_for(900, 620) == scale_for(1320, 820) == 1
-    sizes = [(1600, 1000), (1920, 1080), (2560, 1440), (3840, 2160)]
+def test_scale_suits_laptops_and_grows_slowly():
+    assert scale_for(820, 560) == scale_for(1390, 752) == scale_for(1320, 820) == SMALLEST
+    sizes = [(1920, 1080), (2560, 1440), (3840, 2160)]
     scales = [scale_for(*size) for size in sizes]
     assert scales == sorted(set(scales)) and scales[-1] <= LARGEST
-    assert all(scale * 1320 < w and scale * 820 < h for scale, (w, h) in zip(scales, sizes))
-    assert scale_for(3440, 1440) == scale_for(2560, 1440)  # a wide screen shows more instead
+    for scale, (w, h) in zip(scales, sizes):
+        assert scale / SMALLEST < min(w / LAPTOP[0], h / LAPTOP[1])  # the rest goes to showing more
+    assert scale_for(3440, 1440) == scale_for(2560, 1440)
+
+
+def test_text_has_an_ordinary_size_on_a_laptop(window):
+    window.resize(1390, 752)
+    wait(lambda: theme.scale == SMALLEST)
+    page = window.pages["audio"]
+    sizes = {w.font().pixelSize() for w in (page.about, page.b_rename, window.nav.items["audio"], window.dock.sync, window.dock.all)}
+    assert min(sizes) >= 12 and max(sizes) <= 15
+    assert page.title._size <= 52
+    assert page.view.viewport().width() // page.view.cell_size().width() >= 6
+
+
+def everything_fits(window):
+    for key, page in window.pages.items():
+        window.go(key)
+        QApplication.processEvents()
+        letters = QFontMetricsF(font(page.title._size, 700, display=True))
+        assert letters.horizontalAdvance(page.title.text()) <= page.title.width() + 1, key
+        scroll = page.findChild(QScrollArea)
+        if scroll:
+            assert scroll.widget().minimumSizeHint().width() <= scroll.viewport().width(), key
+        choices_fit(page)
 
 
 def test_large_windows_use_their_room_and_shrink_back(window):
-    audio, settings = window.pages["audio"], window.pages["settings"]
-    backup = window.pages["backup"]
+    audio, settings, backup = window.pages["audio"], window.pages["settings"], window.pages["backup"]
 
     def resize(w, h):
         window.resize(w, h)
         wait(lambda: theme.scale == scale_for(w, h))
-        for key in window.pages:
-            window.go(key)
-            QApplication.processEvents()
-            page = window.pages[key]
-            letters = QFontMetricsF(font(page.title._size, 700, display=True))
-            assert letters.horizontalAdvance(page.title.text()) <= page.title.width() + 1, key
-            scroll = page.findChild(QScrollArea)
-            if scroll:
-                assert scroll.widget().minimumSizeHint().width() <= scroll.viewport().width(), key
-            choices_fit(page)
+        everything_fits(window)
         row = audio.view.viewport().width() // audio.view.cell_size().width()
         columns = {c.mapTo(settings, c.rect().topLeft()).x() for c in settings.findChildren(widgets.Card)}
         return row, len(columns), window.dock.height(), window.dock.sync.font().pixelSize()
-    small = resize(1320, 820)
-    assert small[:3] == (4, 1, 86)
-    resize(1920, 1080)
+    small = resize(820, 560)
+    assert small[1] == 1
     large = resize(2560, 1440)
-    assert large[0] >= 5 and large[1] == 2 and large[2] > 120 and large[3] > small[3]
+    assert large[0] > small[0] and large[1] == 2 and large[2] > small[2] and large[3] > small[3]
     assert backup.status_card.isHidden()  # moving cards between columns must not reveal it
-    assert resize(3440, 1440)[0] >= 7
-    assert resize(1320, 820) == small
+    assert resize(3440, 1440)[0] > large[0]
+    resize(1920, 1080)
+    assert resize(820, 560) == small
+
+
+def test_size_setting_applies_at_once_and_fits_the_smallest_window(window):
+    window.resize(820, 560)
+    wait(lambda: theme.scale == SMALLEST)
+    box = next(b for b in window.pages["settings"].findChildren(QComboBox) if b.accessibleName() == "Text and button size")
+    assert box.currentText() == "Normal"
+    usual = window.dock.sync.font().pixelSize()
+    for n in range(box.count()):
+        box.setCurrentIndex(n)
+        assert theme.scale == scale_for(820, 560, window.state.settings.interface_size)
+        everything_fits(window)
+    assert box.currentText() == "Largest" and window.dock.sync.font().pixelSize() > usual
+    assert scale_for(1390, 752, 1.3) == pytest.approx(SMALLEST * 1.3)  # held back only where there is no room
 
 
 def pick(menu, text):
@@ -326,7 +353,7 @@ def test_queue_page_lists_and_clears(window, samples):
 
 
 def test_sync_button_fits_everything_it_says(window):
-    window.resize(900, 620)
+    window.resize(820, 560)
     for text in ("Sync", "Try again", "Stopping…", "Stop"):
         window.dock.sync.setText(text)
         QApplication.processEvents()

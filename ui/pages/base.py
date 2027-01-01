@@ -18,8 +18,8 @@ class Page(QWidget):
         self.state = state
         self.setObjectName("page")
         row = HBox(self)
-        row.setContentsMargins(40, 20, 40, 24)
-        row.setSpacing(48)
+        row.setContentsMargins(38, 22, 38, 22)
+        row.setSpacing(40)
         self._side = QWidget(objectName="side")
         self.side = VBox(self._side)
         self.side.setContentsMargins(0, 0, 0, 0)
@@ -44,8 +44,8 @@ class Page(QWidget):
         self.setFocus()  # not on the first button, which would look marked
 
     def _fit_side(self):
-        self._side.setFixedWidth(max(264, min(px(380), round(self.width() * 0.27))))
-        self.title.set_limit(px(150) if self.height() > px(560) else px(116))
+        self._side.setFixedWidth(max(px(250), min(px(310), round(self.width() * 0.22))))
+        self.title.set_limit(px(64))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

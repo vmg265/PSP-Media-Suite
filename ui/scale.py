@@ -1,7 +1,8 @@
 """Everything grows with the window, so a large screen gets larger text and covers, not more emptiness.
 
-Sizes in the code are for a window of 1320 x 820. `px` turns one into the size to use now, and
-the layouts and `sized` below follow along when that changes.
+`px` turns a size in the code into the one to use now, and the layouts and `sized` below follow
+along when that changes. On a laptop things are drawn at 80% of the sizes in the code; a 2560 x 1440
+window comes close to 100%.
 """
 
 from PySide6.QtCore import QObject
@@ -9,14 +10,19 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QSpacerItem, QVBoxLayout
 
 from ui.theme import px, theme
 
-BASE = 1320, 820
-LARGEST = 2.2
+LAPTOP = 1320, 820
+SMALLEST, LARGEST = 0.8, 1.5
+NEEDED = 890, 605  # the least room, at 100%, in which every page fits
 
 
-def scale_for(width, height):
-    """Grows slower than the window does, so larger windows also show more."""
-    fit = min(width / BASE[0], height / BASE[1])
-    return max(1.0, min(LARGEST, round(fit ** 0.75 * 20) / 20))
+def scale_for(width, height, size=1.0):
+    """Grows much slower than the window does, so larger windows mostly show more.
+
+    `size` is the user's own preference, followed as far as everything still fits.
+    """
+    fit = max(1.0, min(width / LAPTOP[0], height / LAPTOP[1]))
+    usual = min(LARGEST, round(SMALLEST * fit ** 0.5 * 20) / 20)
+    return min(usual * size, width / NEEDED[0], height / NEEDED[1])
 
 
 class _Scaled:

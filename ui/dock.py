@@ -22,7 +22,7 @@ class Dock(QFrame):
         super().__init__()
         self.state = state
         self.setObjectName("dock")
-        sized(self, height=86)
+        sized(self, height=74)
         row = HBox(self)
         row.setContentsMargins(36, 0, 28, 0)
         row.setSpacing(14)
@@ -39,7 +39,7 @@ class Dock(QFrame):
         self.all = Button(style="link", tip="Show the queue", on_click=self.show_queue.emit)
         self.sync = Button("Sync", style="primary", on_click=self._sync)
         self.sync.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # puts the arrows after the word
-        sized(self.sync, min_width=160)  # room for its longest text, so it never changes size
+        sized(self.sync, min_width=140)  # room for its longest text, so it never changes size
         for w in (self.add, self.all, self.sync):
             row.addWidget(w)
         row.insertSpacing(row.indexOf(self.sync), 6)
@@ -56,7 +56,7 @@ class Dock(QFrame):
         self.refresh()
 
     def minimumSizeHint(self):
-        return QSize(px(600), px(86))
+        return QSize(px(600), px(74))
 
     def refresh(self):
         device, running = self.state.device, self.state.engine.running
@@ -88,7 +88,7 @@ class Dock(QFrame):
         self.sync.setText(text)
         self.sync.setEnabled(enabled)
         self.sync.setToolTip(tip)
-        self.sync.setIconSize(QSize(px(44), px(18)))
+        self.sync.setIconSize(QSize(px(36), px(15)))
         arrows = QIcon()
         if text == "Sync":
             arrows.addPixmap(icons.arrows(theme.on_accent))

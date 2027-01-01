@@ -150,7 +150,7 @@ def load_fonts():
     return font()
 
 
-def font(size=15, weight=500, display=False):
+def font(size=13, weight=400, display=False):
     f = QFont()
     f.setFamilies(DISPLAY_FONTS if display else TEXT_FONTS)
     f.setPixelSize(size)
@@ -181,30 +181,30 @@ def stylesheet():
     c = theme.colors
     sheet = f"""
 * {{ outline: none; }}
-QWidget {{ color: {c['text']}; font-size: 15px; }}
+QWidget {{ color: {c['text']}; font-size: 16px; }}
 #root, QDialog {{ background: {c['bg']}; }}
 #page, #side {{ background: transparent; }}
 #card {{ background: {c['deep']}; border-radius: 14px; }}
 #toast {{ background: {c['panel']}; border-radius: 14px; }}
-#lead {{ font-size: 18px; }}
-#heading {{ font-size: 20px; font-weight: 700; }}
-#name {{ font-size: 26px; font-weight: 700; }}
-#strong {{ font-size: 18px; font-weight: 600; }}
+#lead {{ font-size: 17px; }}
+#heading {{ font-size: 18px; font-weight: 600; }}
+#name {{ font-size: 22px; font-weight: 600; }}
+#strong {{ font-size: 16px; font-weight: 500; }}
 #muted, #small {{ color: {c['muted']}; }}
-#small {{ font-size: 14px; }}
-#good {{ color: {c['good']}; font-weight: 600; }}
-#bad {{ color: {c['bad']}; font-size: 14px; }}
-#address {{ font-family: "Google Sans Flex Condensed"; font-size: 46px; font-weight: 700; }}
+#small {{ font-size: 15px; }}
+#good {{ color: {c['good']}; font-weight: 500; }}
+#bad {{ color: {c['bad']}; font-size: 15px; }}
+#address {{ font-family: "Google Sans Flex Condensed"; font-size: 44px; font-weight: 700; }}
 QToolTip {{ background: {c['panel']}; color: {c['text']}; border: none; padding: 6px 9px; }}
 
-QPushButton {{ {_pill(40, 18)} background: {c['deep']}; font-weight: 600; }}
+QPushButton {{ {_pill(40, 18)} background: {c['deep']}; font-weight: 500; }}
 QPushButton:hover {{ background: {c['deeper']}; }}
 QPushButton:focus {{ border-color: {c['focus']}; }}
 QPushButton:disabled {{ color: {c['faint']}; }}
-QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
+QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 600; }}
 QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
 QPushButton#primary:disabled {{ background: {c['deep']}; color: {c['faint']}; }}
-QPushButton#danger {{ background: #b3161f; color: #ffffff; font-weight: 700; }}
+QPushButton#danger {{ background: #b3161f; color: #ffffff; font-weight: 600; }}
 QPushButton#danger:hover {{ background: #8f0f17; }}
 QPushButton#white {{ background: #ffffff; }}
 QPushButton#white:hover {{ background: {c['accent']}; color: {c['on_accent']}; }}
@@ -213,10 +213,10 @@ QPushButton#link {{ {_pill(36, 0)} background: transparent; text-align: left; }}
 QPushButton#link:hover {{ text-decoration: underline; }}
 QPushButton#icononly {{ {_pill(40, 0)} min-width: {px(40) - 4}PX; max-width: {px(40) - 4}PX; background: transparent; }}
 QPushButton#icononly:hover {{ background: {c['deep']}; }}
-QPushButton#insearch {{ {_pill(42, 0)} min-width: {px(42) - 4}PX; max-width: {px(42) - 4}PX; background: transparent; }}
+QPushButton#insearch {{ {_pill(38, 0)} min-width: {px(38) - 4}PX; max-width: {px(38) - 4}PX; background: transparent; }}
 QPushButton#insearch:hover {{ background: {c['bg']}; }}
 QPushButton::menu-indicator {{ image: none; width: 0; }}
-QPushButton#nav {{ {_pill(44, 19)} background: transparent; font-size: 19px; }}
+QPushButton#nav {{ {_pill(40, 17)} background: transparent; font-size: 17px; }}
 QPushButton#nav:hover {{ background: {c['deep']}; }}
 QPushButton#nav:checked {{ background: {c['accent']}; color: {c['on_accent']}; }}
 QPushButton#nav:focus {{ border-color: {c['focus']}; }}
@@ -232,20 +232,20 @@ QPushButton#segment:checked {{ background: {c['accent']}; color: {c['on_accent']
 #card QPushButton#segment:checked {{ background: {c['accent']}; }}
 
 #dock {{ background: {c['deep']}; }}
-#dock #muted {{ font-size: 16px; }}
+#dock #muted {{ font-size: 15px; }}
 #dock QPushButton#link {{ font-size: 16px; }}
-#dock QPushButton#device {{ {_pill(40, 0)} background: transparent; font-size: 20px; font-weight: 700; }}
+#dock QPushButton#device {{ {_pill(40, 0)} background: transparent; font-size: 17px; font-weight: 600; }}
 #dock QPushButton#device:hover {{ text-decoration: underline; }}
 #dock QPushButton#device:disabled {{ color: {c['text']}; }}
-#dock QPushButton#primary {{ {_pill(54, 28)} font-size: 21px; }}
+#dock QPushButton#primary {{ {_pill(46, 24)} font-size: 17px; }}
 #dock QPushButton#primary:disabled {{ background: {c['bg']}; color: {c['faint']}; }}
 
 QLineEdit, QComboBox {{ {_pill(40, 16)} background: {c['deep']};
     selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
 QLineEdit {{ placeholder-text-color: {c['muted']}; }}
 QLineEdit:focus, QComboBox:focus {{ border-color: {c['focus']}; }}
-QLineEdit#search {{ {_pill(60, 24)} background: #ffffff; placeholder-text-color: {c['muted']};
-    font-size: 21px; font-weight: 600; }}
+QLineEdit#search {{ {_pill(50, 20)} background: #ffffff; placeholder-text-color: {c['muted']};
+    font-size: 18px; }}
 QLineEdit#search:focus {{ border-color: {c['accent']}; }}
 QComboBox {{ padding-right: 28px; }}
 QComboBox::drop-down {{ border: none; width: 32px; }}

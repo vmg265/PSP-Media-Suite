@@ -105,7 +105,7 @@ class DiscoverPage(Page):
         self.field.returnPressed.connect(self.search)
         self.go = Button(icon="search", style="insearch", tip="Search", on_click=self.search)
         inside = HBox(self.field)
-        inside.setContentsMargins(0, 0, 9, 0)
+        inside.setContentsMargins(0, 0, 6, 0)
         inside.addStretch(1)
         inside.addWidget(self.go)
         self._make_room()
@@ -141,7 +141,7 @@ class DiscoverPage(Page):
         self._show_recent()
 
     def _make_room(self):
-        self.field.setTextMargins(0, 0, px(44), 0)  # for the button inside the field
+        self.field.setTextMargins(0, 0, px(38), 0)  # for the button inside the field
 
     def shown(self):
         self.field.setFocus()

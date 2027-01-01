@@ -16,9 +16,9 @@ class Nav(QWidget):
 
     def __init__(self):
         super().__init__()
-        sized(self, height=72)
+        sized(self, height=66)
         row = HBox(self)
-        row.setContentsMargins(22, 18, 22, 0)
+        row.setContentsMargins(21, 16, 21, 0)
         row.setSpacing(2)
         self.items = {}
         for key, text in {**PAGES, "settings": "Settings"}.items():

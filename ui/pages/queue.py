@@ -182,7 +182,7 @@ class QueuePage(Page):
         holder = QWidget()
         self.list = VBox(holder)
         self.list.setContentsMargins(0, 6, 12, 12)
-        self.list.setSpacing(18)
+        self.list.setSpacing(16)
         self.list.addStretch(1)
         self.scroll.setWidget(holder)
         self.stack.addWidget(self.scroll)

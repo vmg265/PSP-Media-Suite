@@ -146,7 +146,7 @@ class MediaDelegate(QStyledItemDelegate):
             draw_placeholder(painter, rect, KIND_ICONS[media.kind], radius, size)
 
     @staticmethod
-    def _text(painter, rect, text, size=14, color=None, weight=500, align=Qt.AlignmentFlag.AlignLeft):
+    def _text(painter, rect, text, size=14, color=None, weight=400, align=Qt.AlignmentFlag.AlignLeft):
         painter.setFont(font(px(size), weight))
         painter.setPen(QColor(color or theme.text))
         shown = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
@@ -163,7 +163,7 @@ class MediaDelegate(QStyledItemDelegate):
             painter.setBrush(QColor(theme.accent if selected else theme.deep))
             painter.drawRoundedRect(QRectF(picture).adjusted(-frame, -frame, frame, frame), px(9), px(9))
         self._picture(painter, picture, media, px(4), px(34))
-        self._text(painter, QRect(inner.left(), picture.bottom() + px(FRAME + 3), inner.width(), px(22)), media.stem, 15, weight=600)
+        self._text(painter, QRect(inner.left(), picture.bottom() + px(FRAME + 3), inner.width(), px(22)), media.stem, 16, weight=500)
 
     def _paint_row(self, painter, box, media):
         name, artist, length, size = self._texts(media)
@@ -173,16 +173,16 @@ class MediaDelegate(QStyledItemDelegate):
         self._picture(painter, picture, media, px(4), px(18))
         right = box.right() - px(12)
         size_rect = QRect(right - px(74), box.top(), px(74), box.height())
-        self._text(painter, size_rect, size, 14, theme.muted, align=Qt.AlignmentFlag.AlignRight)
+        self._text(painter, size_rect, size, 15, theme.muted, align=Qt.AlignmentFlag.AlignRight)
         length_rect = size_rect.translated(-px(70), 0)
-        self._text(painter, length_rect, length, 14, theme.muted, align=Qt.AlignmentFlag.AlignRight)
+        self._text(painter, length_rect, length, 15, theme.muted, align=Qt.AlignmentFlag.AlignRight)
         left = picture.right() + px(13)
         width = length_rect.left() - left
         if media.kind == "audio" and width > px(360):
-            self._text(painter, QRect(left, box.top(), int(width * 0.6) - px(16), box.height()), name, 15, weight=600)
-            self._text(painter, QRect(left + int(width * 0.6), box.top(), int(width * 0.4), box.height()), artist, 14, theme.muted)
+            self._text(painter, QRect(left, box.top(), int(width * 0.6) - px(16), box.height()), name, 16, weight=500)
+            self._text(painter, QRect(left + int(width * 0.6), box.top(), int(width * 0.4), box.height()), artist, 15, theme.muted)
         else:
-            self._text(painter, QRect(left, box.top(), width, box.height()), name, 15, weight=600)
+            self._text(painter, QRect(left, box.top(), width, box.height()), name, 16, weight=500)
 
 
 class MediaView(QListView):
@@ -218,7 +218,7 @@ class MediaView(QListView):
         width = max(200, self.viewport().width())
         if not self.grid:
             return QSize(width, px(52))
-        columns = max(3 if width > 420 and self.kind == "audio" else 2, width // px(195 if self.kind == "audio" else 240))
+        columns = max(2, width // px(195 if self.kind == "audio" else 240))
         cell = (width - 2) // columns
         return QSize(cell, round((cell - 4 - 2 * px(FRAME)) * SHAPES[self.kind]) + px(50))
 

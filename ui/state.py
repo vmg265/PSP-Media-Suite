@@ -73,6 +73,7 @@ class AppState(QObject):
     logged = Signal(str)
     toast = Signal(str, str)          # message, tone: "" | "good" | "bad"
     developer_changed = Signal()
+    interface_size_changed = Signal()
     open_page = Signal(str)           # a page's key
 
     def __init__(self, settings=None, queue_path=None):

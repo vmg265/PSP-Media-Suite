@@ -125,13 +125,13 @@ class Button(QPushButton):
         self.refresh_icon()
 
     def refresh_icon(self):
-        self.setIconSize(QSize(px(23 if self.text() else 18), px(18)))
+        self.setIconSize(QSize(px(25 if self.text() else 20), px(20)))
         if not self._icon:
             return
         color = theme.on_accent if self.objectName() == "primary" else theme.text
         if self._color:
             color = self._color if self._color.startswith("#") else getattr(theme, self._color)
-        self.setIcon(icons.icon(self._icon, color, px(18), disabled=theme.muted, gap=px(5) if self.text() else 0))
+        self.setIcon(icons.icon(self._icon, color, px(20), disabled=theme.muted, gap=px(5) if self.text() else 0))
 
 
 class IconLabel(QLabel):
@@ -235,7 +235,7 @@ class BigTitle(QLabel):
 
     def __init__(self, text):
         super().__init__(text)
-        self._limit = 150
+        self._limit = 64
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         theme.changed.connect(self.update)
         self._fit()
@@ -250,7 +250,7 @@ class BigTitle(QLabel):
 
     def _fit(self):
         wide = QFontMetricsF(font(100, 700, display=True)).horizontalAdvance(self.text())
-        self._size = max(40, min(self._limit, int(100 * self.width() / max(1, wide))))
+        self._size = max(px(30), min(self._limit, int(100 * self.width() / max(1, wide))))
         # Only as tall as the letters themselves, tails included.
         self._ink = QFontMetricsF(font(self._size, 700, display=True)).tightBoundingRect(self.text())
         self.setFixedHeight(math.ceil(self._ink.height()) + 2)
@@ -276,7 +276,7 @@ class Blocks(QWidget):
     def __init__(self):
         super().__init__()
         self._value = 0.0
-        sized(self, height=18)
+        sized(self, height=12)
 
     def set_value(self, value):
         if round(value * self.COUNT) != round(self._value * self.COUNT):
@@ -319,7 +319,7 @@ class Toast(QFrame):
 
     def place(self):
         area = self.parentWidget().rect()
-        self.move((area.width() - self.width()) // 2, area.height() - self.height() - px(104))  # just above the dock
+        self.move((area.width() - self.width()) // 2, area.height() - self.height() - px(90))  # just above the dock
 
 
 # ── Dialogs ──

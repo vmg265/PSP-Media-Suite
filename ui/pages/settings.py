@@ -93,6 +93,8 @@ class SettingsPage(Page):
         self.month.setChecked(s.wave_colour == "month")
         self.month.toggled.connect(self._month_toggled)
         look.addWidget(self.month)
+        self._choice(look, "Text and button size", "interface_size", {0.9: "Smaller", 1.0: "Normal", 1.15: "Larger", 1.3: "Largest"},
+                     state.interface_size_changed.emit)
 
         convert = self._card(col, "Copying to the PSP")
         self._choice(convert, "Video quality", "video_quality",
@@ -139,7 +141,7 @@ class SettingsPage(Page):
         row.addWidget(control, 1)
         body.addLayout(row)
 
-    def _choice(self, body, text, setting, options):
+    def _choice(self, body, text, setting, options, then=None):
         box = QComboBox()
         sized(box, min_width=264, max_width=290)
         box.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)  # all the same width
@@ -154,6 +156,8 @@ class SettingsPage(Page):
             setattr(self.state.settings, setting, box.currentData())
             self.state.save_settings()
             self.state.queue_changed.emit()  # queued videos show the default quality
+            if then:
+                then()
         box.currentIndexChanged.connect(changed)
         self._row(body, text, box)
 
