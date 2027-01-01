@@ -1,9 +1,9 @@
 """Create playlists and arrange what is in them. Every change is saved right away."""
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QStackedWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMenu, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from core import media_manager as mm
@@ -65,13 +65,13 @@ class PickMedia(Dialog):
 
 class PlaylistsPage(Page):
     def __init__(self, state):
-        super().__init__(state, "Playlists")
+        super().__init__(state)
         self.kind, self.name = "audio", None
         self.kinds = Segments([("audio", "Music"), ("video", "Video")])
         self.kinds.picked.connect(self._pick_kind)
-        self.header.addStretch(1)
         self.header.addWidget(self.kinds)
-        self.new_button = Button("New playlist", "plus", on_click=self.create)
+        self.header.addStretch(1)
+        self.new_button = Button("New playlist", "plus", "quiet", on_click=self.create)
         self.header.addWidget(self.new_button)
 
         self.stack = QStackedWidget()
@@ -101,13 +101,14 @@ class PlaylistsPage(Page):
         text.addWidget(self.playlist_title)
         text.addWidget(self.playlist_info)
         head.addLayout(text, 1)
-        self.add_button = Button("Add", "plus", "primary", on_click=self.add_media)
+        self.add_button = Button("Add", "plus", on_click=self.add_media)
         head.addWidget(self.add_button)
-        head.addWidget(Button(icon="pencil", style="icononly", tip="Rename playlist", on_click=self.rename))
-        head.addWidget(Button(icon="trash-2", style="icononly", tip="Delete playlist", on_click=self.delete))
+        self.more = Button(icon="ellipsis", style="icononly", tip="Rename or delete", on_click=self._open_more)
+        head.addWidget(self.more)
         right.addLayout(head)
         self.tracks = QListWidget(objectName="plain")
         self.tracks.setAccessibleName("Playlist contents")
+        self.tracks.setToolTip("Drag to change the order")
         self.tracks.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.tracks.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.tracks.setIconSize(QSize(16, 16))
@@ -116,15 +117,17 @@ class PlaylistsPage(Page):
         self.tracks.model().rowsMoved.connect(self._reordered)
         self.tracks.itemSelectionChanged.connect(self._selection_changed)
         right.addWidget(self.tracks, 1)
-        self.hint = label("Drag to change the order.", "small")
-        foot = QHBoxLayout()
-        foot.addWidget(self.hint, 1)
+        # Only there while something is selected
+        self.actions = QWidget()
+        foot = QHBoxLayout(self.actions)
+        foot.setContentsMargins(0, 0, 0, 0)
+        foot.addStretch(1)
         self.up = Button(icon="arrow-up", style="icononly", tip="Move up", on_click=lambda: self._move(-1))
         self.down = Button(icon="arrow-down", style="icononly", tip="Move down", on_click=lambda: self._move(1))
-        self.remove_button = Button("Remove", "x", "quiet", on_click=self.remove_tracks)
+        self.remove_button = Button("Remove", style="quiet", on_click=self.remove_tracks)
         for b in (self.up, self.down, self.remove_button):
             foot.addWidget(b)
-        right.addLayout(foot)
+        right.addWidget(self.actions)
         row.addLayout(right, 1)
 
         QShortcut(QKeySequence(QKeySequence.StandardKey.Delete), self.tracks, self.remove_tracks,
@@ -189,9 +192,9 @@ class PlaylistsPage(Page):
             missing += gone
             text = media.stem if media else line.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
             item = QListWidgetItem(text + ("   (not on the PSP any more)" if gone else ""))
-            item.setIcon(icons.icon("circle-alert" if gone else "grip-vertical", theme.warn if gone else theme.muted, 16))
+            item.setIcon(icons.icon("circle-alert" if gone else "grip-vertical", theme.bad if gone else theme.muted, 16))
             if gone:
-                item.setForeground(QColor(theme.warn))
+                item.setForeground(QColor(theme.bad))
             item.setData(LINE, line)
             self.tracks.addItem(item)
         self.playlist_title.setText(self.name)
@@ -209,7 +212,7 @@ class PlaylistsPage(Page):
 
     def _selection_changed(self):
         rows = [i.row() for i in self.tracks.selectedIndexes()]
-        self.remove_button.setEnabled(bool(rows))
+        self.actions.setVisible(bool(rows))
         self.up.setEnabled(bool(rows) and min(rows) > 0)
         self.down.setEnabled(bool(rows) and max(rows) < self.tracks.count() - 1)
 
@@ -236,6 +239,17 @@ class PlaylistsPage(Page):
             if made:
                 self.name = made
                 self.refresh()
+
+    def more_menu(self):
+        menu = QMenu(self)
+        menu.addAction("Rename…", self.rename)
+        menu.addAction("Delete…", self.delete)
+        return menu
+
+    def _open_more(self):
+        menu = self.more_menu()
+        corner = self.more.mapToGlobal(self.more.rect().bottomRight())
+        menu.exec(corner - QPoint(menu.sizeHint().width(), 0))
 
     def rename(self):
         name = ask_text(self, f"Rename “{self.name}”", "Rename", self.name)

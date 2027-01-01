@@ -9,39 +9,41 @@ from core.device import eject_device
 from core.transfer import DONE, FAILED, QUEUED, WORKING
 from ui.state import run_async
 from ui.transfers import add_files, describe, load_picture, thumb_icon
-from ui.widgets import Button, ElidedLabel, Thumb, Wave, label
+from ui.widgets import Button, ElidedLabel, Thumb, label
 
-CARD_WIDTH = 196
+CARD_WIDTHS = 180, 320
 
 
-class DeviceCard(QWidget):
+class DeviceCard(QFrame):
     """The connected PSP: its name, how full it is, and switching or ejecting."""
 
     def __init__(self, state):
         super().__init__()
         self.state = state
-        self.setFixedSize(252, 84)
-        self.wave = Wave(self)
-        col = QVBoxLayout(self)
-        col.setContentsMargins(14, 7, 6, 11)
-        col.setSpacing(0)
-        top = QHBoxLayout()
-        top.setSpacing(0)
-        self.name = ElidedLabel(name="device")
-        top.addWidget(self.name, 1)
-        self.eject = self._button("log-out", "Eject safely", self._eject)
-        self.switch = self._button("chevron-down", "Choose a PSP or folder", self._menu)
-        top.addWidget(self.eject)
-        top.addWidget(self.switch)
-        col.addLayout(top)
-        self.detail = ElidedLabel()
-        self.detail.setStyleSheet("color: rgba(255,255,255,0.88); font-size: 13px;")
-        col.addWidget(self.detail)
-        col.addStretch(1)
+        self.setObjectName("device")
+        self.setFixedSize(236, 62)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(14, 8, 6, 9)
+        row.setSpacing(0)
+        text = QVBoxLayout()
+        text.setSpacing(0)
+        self.name = ElidedLabel(name="strong")
+        self.detail = ElidedLabel(name="small")
         self.space = QProgressBar(textVisible=False, maximum=1000)
         self.space.setAccessibleName("Storage used")
-        self.space.setStyleSheet("QProgressBar { background: rgba(0,0,0,0.4); margin-right: 8px; }")
-        col.addWidget(self.space)
+        self.space.setStyleSheet("QProgressBar { max-height: 4px; min-height: 4px; } "
+                                 "QProgressBar, QProgressBar::chunk { border-radius: 2px; } "
+                                 "QProgressBar::chunk { background: rgba(255,255,255,0.7); }")
+        for w in (self.name, self.detail):
+            text.addWidget(w)
+        text.addStretch(1)
+        text.addWidget(self.space)
+        row.addLayout(text, 1)
+        row.addSpacing(6)
+        self.eject = self._button("log-out", "Eject safely", self._eject)
+        self.switch = self._button("chevron-down", "Choose a PSP or folder", self._menu)
+        row.addWidget(self.eject)
+        row.addWidget(self.switch)
         state.devices_changed.connect(self.refresh)
         state.device_changed.connect(self.refresh)
         state.queue_changed.connect(self.refresh)
@@ -50,13 +52,8 @@ class DeviceCard(QWidget):
     def _button(self, icon, tip, action):
         return Button(icon=icon, style="icononly", tip=tip, on_click=action, color="#ffffff")
 
-    def resizeEvent(self, event):
-        self.wave.setGeometry(self.rect())
-        self.wave.lower()
-
     def refresh(self):
         device, running = self.state.device, self.state.engine.running
-        self.wave.set_active(running)
         self.eject.setVisible(bool(device) and not device.custom)
         self.eject.setEnabled(not running)
         self.switch.setEnabled(not running)
@@ -68,7 +65,8 @@ class DeviceCard(QWidget):
         self.name.setText(device.name)
         if device.total:
             where = f"{device.tag}, " if device.tag else ""
-            self.detail.setText(f"{where}{format_size(device.free)} free of {format_size(device.total)}")
+            self.detail.setToolTip(f"{format_size(device.free)} free of {format_size(device.total)}")
+            self.detail.setText(f"{where}{format_size(device.free)} free")
             self.space.setValue(round(1000 * device.used / device.total))
         else:
             self.detail.setText("Connected")
@@ -114,17 +112,19 @@ class DeviceCard(QWidget):
 
 
 class QueueCard(QPushButton):
-    """One queued item in brief. Clicking it opens the full queue."""
+    """The item being worked on, or one that failed. Clicking it opens the full queue."""
 
     def __init__(self, state, item):
         super().__init__(objectName="queued")
         self.state, self.item = state, item
-        self.setFixedSize(CARD_WIDTH, 76)
+        self.setMinimumWidth(CARD_WIDTHS[0])
+        self.setMaximumWidth(CARD_WIDTHS[1])
+        self.setFixedHeight(62)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         row = QHBoxLayout(self)
-        row.setContentsMargins(8, 8, 8, 8)
+        row.setContentsMargins(8, 7, 8, 7)
         row.setSpacing(11)
-        self.thumb = Thumb(thumb_icon(item), 56, 56, on_dock=True)
+        self.thumb = Thumb(thumb_icon(item), 48, 48, on_dock=True)
         row.addWidget(self.thumb)
         text = QVBoxLayout()
         text.setSpacing(2)
@@ -157,7 +157,7 @@ class Dock(QFrame):
         super().__init__()
         self.state = state
         self.setObjectName("dock")
-        self.setFixedHeight(112)
+        self.setFixedHeight(84)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -171,8 +171,8 @@ class Dock(QFrame):
         outer.addWidget(self.bar)
 
         row = QHBoxLayout()
-        row.setContentsMargins(20, 6, 24, 10)
-        row.setSpacing(14)
+        row.setContentsMargins(20, 4, 24, 8)
+        row.setSpacing(10)
         outer.addLayout(row, 1)
         self.card = DeviceCard(state)
         row.addWidget(self.card)
@@ -182,17 +182,17 @@ class Dock(QFrame):
         self.strip.setLayout(self.cards)
         self.cards.setContentsMargins(0, 0, 0, 0)
         self.hint = label("Drop music, videos or photos anywhere on this window", "muted", wrap=True)
-        self.cards.addWidget(self.hint)
+        self.cards.addWidget(self.hint, 9)
         self.cards.addStretch(1)
         row.addWidget(self.strip, 1)
         self._shown = {}
 
-        self.all = Button("Queue", "chevron-up", "quiet", "Show the whole queue", self.toggle_queue.emit, color="#ffffff")
-        self.add = Button("Add files", "plus", tip="Add music, videos or photos from this computer",
+        self.all = Button("Queue", style="quiet", tip="Show the whole queue", on_click=self.toggle_queue.emit, color="#ffffff")
+        self.add = Button("Add files", "plus", "quiet", "Add music, videos or photos from this computer",
                           on_click=lambda: add_files(self), color="#ffffff")
         self.sync = Button("Sync", "refresh-cw", "primary", on_click=self._sync)
-        self.sync.setFixedHeight(56)
-        self.sync.setMinimumWidth(176)  # room for its longest text, so it never changes size
+        self.sync.setFixedHeight(44)
+        self.sync.setMinimumWidth(148)  # room for its longest text, so it never changes size
         for w in (self.all, self.add, self.sync):
             row.addWidget(w)
 
@@ -206,18 +206,17 @@ class Dock(QFrame):
         self.refresh()
 
     def minimumSizeHint(self):
-        return QSize(600, 112)
+        return QSize(600, 84)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         QTimer.singleShot(0, self.refresh)
 
     def refresh(self):
-        """Show as many items as fit, the ones being worked on first."""
-        order = {WORKING: 0, FAILED: 1, QUEUED: 2}
-        items = sorted(self.state.engine.items, key=lambda i: order.get(i.status, 3))
-        fits = max(0, self.strip.width() // (CARD_WIDTH + 4))
-        wanted = {i.id: i for i in items[:fits]}
+        """Show what is being worked on, or what failed; the rest is in the queue panel."""
+        items = list(self.state.engine.items)
+        shown = [i for status in (WORKING, FAILED) for i in items if i.status == status]
+        wanted = {i.id: i for i in shown[:self.strip.width() >= CARD_WIDTHS[0]]}
         for gone in [k for k in self._shown if k not in wanted]:
             card = self._shown.pop(gone)
             self.cards.removeWidget(card)
@@ -228,7 +227,7 @@ class Dock(QFrame):
             if card is None:
                 card = self._shown[item.id] = QueueCard(self.state, item)
                 card.clicked.connect(self.toggle_queue)
-                self.cards.insertWidget(n, card)
+                self.cards.insertWidget(n, card, 1)
             else:
                 if self.cards.indexOf(card) != n:
                     self.cards.removeWidget(card)
@@ -259,7 +258,7 @@ class Dock(QFrame):
             self.sync.setToolTip("Unfinished items stay in the queue")
             return
         retry = failed and not waiting
-        self.sync.setText("Try again" if retry else f"Sync {waiting}" if waiting else "Sync")
+        self.sync.setText("Try again" if retry else "Sync")
         self.sync.set_icon("rotate-ccw" if retry else "refresh-cw")
         self.sync.setEnabled(bool(self.state.device and (waiting or failed)))
         self.sync.setToolTip("" if self.state.device else "Connect your PSP first")

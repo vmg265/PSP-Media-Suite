@@ -1,7 +1,7 @@
 """Colours, fonts and the style sheet.
 
-The background is the PSP menu's wave, in the colour the console wears each
-month. Yellow marks whatever is active or comes next.
+The background is the colour the PSP wears each month, or one you pick. The
+accent, which marks whatever is active or comes next, is a light tint of it.
 """
 
 import datetime
@@ -14,7 +14,6 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase
 from core.config import get_resource_path
 from ui import icons
 
-KEY = "#ffcb05"
 INK = "#14120b"
 
 # January to December, as on the console: (name, hue, saturation)
@@ -74,10 +73,17 @@ def _shade(hue, saturation, wanted):
     return QColor.fromHslF((hue % 360) / 360, saturation, low).name()
 
 
-def wave_colors(name):
-    """(bright, middle, deep) for the wave: the hue turns slightly as it darkens."""
+def ground_colors(name):
+    """(bright, middle, deep) for the background: the hue turns slightly as it darkens."""
     _, hue, saturation = COLOURS[name]
     return (_shade(hue + 8, saturation, 0.125), _shade(hue - 6, saturation, 0.062), _shade(hue - 18, saturation * 0.9, 0.016))
+
+
+def accent_colors(name):
+    """(normal, hovered) accent for a background: its own hue, light enough to stand out on it."""
+    _, hue, saturation = COLOURS[name]
+    saturation = 0.38 + 0.3 * saturation  # never so grey that it looks like plain text, never neon
+    return _shade(hue, saturation, 0.6), _shade(hue, saturation, 0.74)
 
 
 class _Theme(QObject):
@@ -98,15 +104,18 @@ class _Theme(QObject):
         """Wear one of COLOURS; anything else means the colour of the month."""
         if colour not in COLOURS:
             colour = list(COLOURS)[datetime.date.today().month - 1]
-        self.wave = bright, middle, deep = wave_colors(colour)
+        bright, middle, deep = ground_colors(colour)
+        self.ground = mix(bright, middle, 0.5), middle, mix(middle, deep, 0.5)
+        accent, accent_hover = accent_colors(colour)
+        dock = mix(deep, "#000000", 0.25)
 
         def lift(amount):
             return mix(middle, "#ffffff", amount)
         c = {
             "bg": middle, "surface": lift(0.09), "raised": lift(0.13), "hover": lift(0.2), "line": lift(0.2),
-            "text": "#ffffff", "muted": lift(0.84), "good": "#c3f7cf", "warn": "#ffe19a", "bad": "#ffcabf",
-            "accent": KEY, "accent_hover": "#ffd943", "accent_soft": lift(0.24), "on_accent": INK, "focus": "#ffffff",
-            "dock": mix(deep, "#000000", 0.25),
+            "text": "#ffffff", "muted": lift(0.84), "good": "#c3f7cf", "bad": "#ffcabf",
+            "accent": accent, "accent_hover": accent_hover, "accent_soft": lift(0.24), "on_accent": dock, "focus": "#ffffff",
+            "dock": dock,
         }
         c["dock_muted"] = mix(c["dock"], "#ffffff", 0.7)
         c["dock_raised"] = mix(c["dock"], "#ffffff", 0.14)
@@ -154,7 +163,7 @@ def stylesheet():
 QWidget {{ color: {c['text']}; font-size: 14px; }}
 QDialog {{ background: {c['bg']}; }}
 #page {{ background: transparent; }}
-#transfers {{ background: {c['bg']}; border: 1px solid {c['line']}; border-radius: 14px; }}
+#transfers {{ background: {c['surface']}; border-radius: 14px; }}
 #dock {{ background: {c['dock']}; }}
 #dock QLabel {{ color: #ffffff; }}
 #dock #small, #dock #muted {{ color: {c['dock_muted']}; }}
@@ -166,19 +175,18 @@ QDialog {{ background: {c['bg']}; }}
 #dock QPushButton#queued {{ background: transparent; border-radius: 10px; padding: 0; }}
 #dock QPushButton:focus {{ border-color: #ffffff; }}
 #dock QPushButton:disabled {{ color: {mix(c['dock'], '#ffffff', 0.45)}; }}
-#dock QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-size: 18px; border-radius: 28px; padding: 0 24px; }}
+#dock QPushButton#primary {{ background: {c['accent']}; color: {c['on_accent']}; font-size: 16px; border-radius: 22px; padding: 0 20px; }}
 #dock QPushButton#primary:hover {{ background: {c['accent_hover']}; }}
 #dock QPushButton#primary:disabled {{ background: {c['dock_raised']}; color: {c['dock_muted']}; }}
 #dock QProgressBar {{ background: {mix(c['dock'], '#ffffff', 0.22)}; }}
+#device {{ background: {c['dock_raised']}; border-radius: 12px; }}
 QPushButton#cross {{ background: transparent; border: 2px solid transparent; border-radius: 12px; color: rgba(255,255,255,0.8);
     font-size: 13px; font-weight: 500; padding: 0; }}
 QPushButton#cross:hover {{ color: #ffffff; background: rgba(255,255,255,0.12); }}
 QPushButton#cross:checked {{ color: #ffffff; font-size: 15px; font-weight: 700; }}
 QPushButton#cross:focus {{ border-color: rgba(255,255,255,0.75); }}
-#card {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 10px; }}
-#rowline {{ background: transparent; border: none; border-bottom: 1px solid {c['line']}; }}
-#title {{ font-family: "Barlow Condensed", "M PLUS 1"; font-size: 58px; font-weight: 700; }}
-#device {{ font-family: "Barlow Condensed", "M PLUS 1"; font-size: 27px; font-weight: 700; }}
+#card {{ background: {c['surface']}; border-radius: 12px; }}
+#title {{ font-family: "Barlow Condensed", "M PLUS 1"; font-size: 38px; font-weight: 700; }}
 #heading {{ font-size: 17px; font-weight: 700; }}
 #strong {{ font-weight: 600; }}
 #muted {{ color: {c['muted']}; }}
@@ -209,10 +217,10 @@ QPushButton#segment {{ background: transparent; border-radius: 6px; padding: 6px
 QPushButton#segment:hover {{ color: {c['text']}; }}
 QPushButton#segment:checked {{ background: {c['accent']}; color: {c['on_accent']}; font-weight: 700; }}
 #segments {{ background: {c['raised']}; border-radius: 8px; }}
-QPushButton#chip {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 17px; padding: 7px 15px; }}
+QPushButton#chip {{ background: {c['surface']}; border-radius: 17px; padding: 7px 15px; }}
 QPushButton#chip:hover {{ background: {c['raised']}; }}
 
-QLineEdit, QComboBox, QSpinBox {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 8px; padding: 8px 10px;
+QLineEdit, QComboBox, QSpinBox {{ background: {c['raised']}; border: 1px solid transparent; border-radius: 8px; padding: 8px 10px;
     selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
 QLineEdit {{ placeholder-text-color: {c['muted']}; }}
 QLineEdit:focus, QComboBox:focus {{ border-color: {c['focus']}; }}

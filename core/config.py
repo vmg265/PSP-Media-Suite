@@ -36,7 +36,7 @@ def get_local_ip():
 @dataclass
 class Settings:
     browser: str = "None"            # browser to borrow YouTube cookies from
-    wave_colour: str = "month"       # a key of ui.theme.COLOURS, or "month"
+    wave_colour: str = "month"       # background: a key of ui.theme.COLOURS, or "month"
     video_quality: str = "standard"  # a key of core.transcoder.VIDEO_QUALITIES
     video_fit: str = "fit"           # fit | fill | stretch
     audio_bitrate: int = 192

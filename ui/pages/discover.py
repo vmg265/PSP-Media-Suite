@@ -1,14 +1,16 @@
 """Search YouTube, or paste a link, and queue music or videos."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QProgressBar, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame, QHBoxLayout, QLineEdit, QProgressBar, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+)
 
 from core import downloader
 from core.config import format_time
 from core.transfer import item_from_entry
 from ui.pages.base import Page
 from ui.state import run_async
-from ui.widgets import SEPARATOR, Button, Card, ElidedLabel, EmptyState, Thumb, clear_layout, label, to_qimage
+from ui.widgets import SEPARATOR, Button, ElidedLabel, EmptyState, Thumb, clear_layout, label, to_qimage
 
 PAGE_SIZE = 20
 MAX_RESULTS = 100
@@ -20,9 +22,9 @@ class ResultRow(QFrame):
     def __init__(self, state, entry, big=False):
         super().__init__()
         self.state, self.entry = state, entry
-        self.setObjectName("rowline")
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)  # a few results stay at the top
         row = QHBoxLayout(self)
-        row.setContentsMargins(4, 10, 4, 10)
+        row.setContentsMargins(0, 7, 4, 7)
         row.setSpacing(14)
         playlist = entry["is_playlist"]
         self.thumb = Thumb("list-music" if playlist else "music", 128 if big else 96, 72 if big else 54)
@@ -39,10 +41,10 @@ class ResultRow(QFrame):
         self.there = label(name="good")
         row.addWidget(self.there)
         self.buttons = {}
-        for kind, name, icon in (("audio", "Music", "music"), ("video", "Video", "film")):
+        for kind, name in (("audio", "Music"), ("video", "Video")):
             tip = f"Save {'the whole playlist' if playlist else 'this'} as {name.lower()}"
-            b = Button(name, icon, tip=tip, on_click=lambda k=kind: self._add(k))
-            self.buttons[kind] = (b, icon)
+            b = self.buttons[kind] = Button(name, "plus", "quiet", tip, on_click=lambda k=kind: self._add(k), color="muted")
+            b.setFixedWidth(92)  # the same for every row, so the buttons line up
             row.addWidget(b)
         if entry["thumb"]:
             run_async(lambda: self._load(entry["thumb"]), self._show_thumb, lambda e: None)
@@ -62,9 +64,9 @@ class ResultRow(QFrame):
     def refresh(self):
         """Show what is already queued or on the PSP."""
         queued = {i.kind for i in self.state.engine.items if i.source == self.entry["url"] and not i.finished}
-        for kind, (button, icon) in self.buttons.items():
+        for kind, button in self.buttons.items():
             button.setEnabled(kind not in queued)
-            button.set_icon("check" if kind in queued else icon)
+            button.set_icon("check" if kind in queued else "plus")
         there = [name for kind, name in (("audio", "Music"), ("video", "Video"))
                  if not self.entry["is_playlist"] and self.state.is_on_psp(self.entry["title"], kind)]
         self.there.setText("On your PSP" if there else "")
@@ -77,7 +79,7 @@ class ResultRow(QFrame):
 
 class DiscoverPage(Page):
     def __init__(self, state):
-        super().__init__(state, "Find music and videos")
+        super().__init__(state)
         self._search_id = 0
         self._query = ""
         self._limit = PAGE_SIZE
@@ -88,7 +90,7 @@ class DiscoverPage(Page):
         self.field = QLineEdit(placeholderText="Song, artist, video, or a YouTube link", objectName="big")
         self.field.setClearButtonEnabled(True)
         self.field.returnPressed.connect(self.search)
-        self.go = Button("Search", "search", "primary", on_click=self.search)
+        self.go = Button("Search", style="primary", on_click=self.search)
         self.go.setMinimumHeight(44)
         bar.addWidget(self.field, 1)
         bar.addWidget(self.go)
@@ -112,13 +114,8 @@ class DiscoverPage(Page):
         self.recent = QHBoxLayout()
         self.recent.setSpacing(8)
         start.addLayout(self.recent)
-        tips = Card(spacing=8)
-        tips.body.addWidget(label("Good to know", "heading"))
-        for text in ("Paste a playlist link to copy the whole playlist. It shows up on the PSP under Music → Playlists.",
-                     "Already have the files? Drop them anywhere on this window, folders included.",
-                     "You can fill the queue without a PSP connected and sync later."):
-            tips.body.addWidget(label(text, "muted", wrap=True))
-        start.addWidget(tips)
+        start.addWidget(label("Paste a playlist link to copy the whole playlist. "
+                              "You can fill the queue now and connect your PSP later.", "muted", wrap=True))
         start.addStretch(1)
         self.stack.addWidget(self.start)
 
@@ -146,7 +143,7 @@ class DiscoverPage(Page):
         self.recent_title.setVisible(bool(searches))
         for query in searches:
             text = query if len(query) <= 26 else query[:25] + "…"
-            self.recent.addWidget(Button(text, "clock", "chip", on_click=lambda q=query: self.search(q)))
+            self.recent.addWidget(Button(text, style="chip", on_click=lambda q=query: self.search(q)))
         self.recent.addStretch(1)
 
     def search(self, query=None):
@@ -203,7 +200,7 @@ class DiscoverPage(Page):
                 self.results.addWidget(ResultRow(self.state, entry))
         self._shown = min(len(self._entries), self._shown + PAGE_SIZE)
         if self._shown < len(self._entries) or (self._more_online and self._limit < MAX_RESULTS):
-            self.more = Button("Show more", "chevron-down", on_click=self._load_more)
+            self.more = Button("Show more", style="quiet", on_click=self._load_more)
             self.results.addSpacing(14)
             self.results.addWidget(self.more, 0, Qt.AlignmentFlag.AlignHCenter)
 

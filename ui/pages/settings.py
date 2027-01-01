@@ -9,7 +9,7 @@ from core.config import APP_VERSION
 from core.transcoder import VIDEO_FITS, VIDEO_QUALITIES
 from ui.pages.base import Page
 from ui.state import run_async
-from ui.theme import COLOURS, theme, wave_colors
+from ui.theme import COLOURS, theme, ground_colors
 from ui.widgets import Button, Card, Dialog, label
 
 REPO = "https://github.com/vmg265/PSP-Media-Suite"
@@ -34,7 +34,7 @@ class Swatch(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(wave_colors(self.key)[0]).lighter(135))
+        p.setBrush(QColor(ground_colors(self.key)[0]).lighter(135))
         p.drawEllipse(self.rect().adjusted(6, 6, -6, -6))
         if self.isChecked() or self.hasFocus():
             p.setBrush(Qt.BrushStyle.NoBrush)
@@ -56,10 +56,10 @@ class SettingsPage(Page):
         for key in COLOURS:
             b = Swatch(key)
             b.setChecked(s.wave_colour == key)
-            b.clicked.connect(lambda _=False, k=key: self._pick_accent(k))
+            b.clicked.connect(lambda _=False, k=key: self._pick_colour(k))
             self.swatches.addButton(b)
             swatches.addWidget(b)
-        self._row(look, "Wave colour", swatches)
+        self._row(look, "Background colour", swatches)
         self.month = QCheckBox("Change with the month, like the PSP")
         self.month.setChecked(s.wave_colour == "month")
         self.month.toggled.connect(self._month_toggled)
@@ -86,10 +86,10 @@ class SettingsPage(Page):
         about = self._card(col, "Help")
         about.addWidget(label(f"PSP Media Suite {APP_VERSION}", "muted"))
         links = QHBoxLayout()
-        links.addWidget(Button("Tips and release notes", "file-text", on_click=self._show_notes))
-        links.addWidget(Button("Activity log", "list", on_click=self.show_log))
-        links.addWidget(Button("Support group", "external-link", on_click=lambda: self._open("https://t.me/psp_mediasuite")))
-        links.addWidget(Button("GitHub", "external-link", on_click=lambda: self._open(REPO)))
+        links.addWidget(Button("Tips and release notes", style="quiet", on_click=self._show_notes))
+        links.addWidget(Button("Activity log", style="quiet", on_click=self.show_log))
+        links.addWidget(Button("Support group", style="quiet", on_click=lambda: self._open("https://t.me/psp_mediasuite")))
+        links.addWidget(Button("GitHub", style="quiet", on_click=lambda: self._open(REPO)))
         links.addStretch(1)
         about.addLayout(links)
         col.addStretch(1)
@@ -125,7 +125,7 @@ class SettingsPage(Page):
         box.currentIndexChanged.connect(changed)
         self._row(body, text, box)
 
-    def _pick_accent(self, key):
+    def _pick_colour(self, key):
         self.month.blockSignals(True)
         self.month.setChecked(False)
         self.month.blockSignals(False)

@@ -2,9 +2,9 @@
 
 import os
 
-from PySide6.QtCore import QUrl, Qt
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QMenu, QStackedWidget
+from PySide6.QtCore import QPoint, QUrl, Qt
+from PySide6.QtGui import QActionGroup, QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QMenu, QStackedWidget
 
 from core import media_manager
 from core.config import format_size
@@ -31,24 +31,20 @@ def count(n, kind):
 
 class LibraryPage(Page):
     def __init__(self, state, kind):
-        super().__init__(state, TITLES[kind])
+        super().__init__(state)
         self.kind = kind
-        # Tiles have their own padding, so the grid starts further left to line up with the title.
+        self.sort_by = next(iter(SORTS))
+        # Tiles have their own padding, so the grid starts further left to line up with the text above it.
         self.body.setContentsMargins(23, 6, 28, 0)
         self.header.setContentsMargins(11, 0, 0, 0)
         self.total = label(name="muted")
-        self.header.addSpacing(6)
         self.header.addWidget(self.total, 1)
 
         self.find = QLineEdit(placeholderText=f"Search {TITLES[kind].lower()}")
         self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self.refresh)
-        self.sort = QComboBox()
-        self.sort.addItems(SORTS)
-        self.sort.setAccessibleName("Sort by")
-        self.sort.currentIndexChanged.connect(self.refresh)
-        self.layout_button = Button(style="icononly", on_click=self._toggle_layout)
-        for w in (self.find, self.sort, self.layout_button):
+        self.options = Button(icon="sliders-horizontal", style="icononly", tip="Sort and view", on_click=self._open_options)
+        for w in (self.find, self.options):
             self.header.addWidget(w)
 
         self.stack = QStackedWidget()
@@ -68,10 +64,10 @@ class LibraryPage(Page):
         row.setContentsMargins(14, 7, 7, 7)
         self.selected_text = label(name="strong")
         row.addWidget(self.selected_text, 1)
-        self.b_playlist = Button("Add to playlist", "list-plus", "quiet", on_click=self._playlist_menu)
-        self.b_cover = Button("Change cover", "image-plus", "quiet", on_click=self.edit_cover)
-        self.b_rename = Button("Rename", "pencil", "quiet", on_click=self.rename)
-        self.b_delete = Button("Delete", "trash-2", "quiet", on_click=self.delete)
+        self.b_playlist = Button("Add to playlist", style="quiet", on_click=self._playlist_menu)
+        self.b_cover = Button("Change cover", style="quiet", on_click=self.edit_cover)
+        self.b_rename = Button("Rename", style="quiet", on_click=self.rename)
+        self.b_delete = Button("Delete", style="quiet", on_click=self.delete)
         for b in (self.b_playlist, self.b_cover, self.b_rename, self.b_delete):
             row.addWidget(b)
         self.b_playlist.setVisible(kind != "photo")
@@ -89,14 +85,12 @@ class LibraryPage(Page):
 
         state.library_changed.connect(self._library_changed)
         state.device_changed.connect(self.refresh)
-        self._show_layout()
         self.refresh()
 
     def shown(self):
         grid = self.state.settings.library_view == "grid"
         if grid != self.view.grid:  # changed on another page
             self.view.set_grid(grid)
-            self._show_layout()
         self.view.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def resizeEvent(self, event):
@@ -111,7 +105,7 @@ class LibraryPage(Page):
         files = self.state.library[self.kind]
         words = self.find.text().lower().split()
         shown = [f for f in files if all(w in self._search_text(f) for w in words)]
-        key, reverse = SORTS[self.sort.currentText()]
+        key, reverse = SORTS[self.sort_by]
         chosen = {f.path for f in self.view.selected_media()}
         self.view.media_model.set_files(sorted(shown, key=key, reverse=reverse))
         for row, f in enumerate(self.view.media_model.files):
@@ -120,7 +114,7 @@ class LibraryPage(Page):
                                                   self.view.selectionModel().SelectionFlag.Select)
         self._selection_changed()
         size = format_size(sum(f.size for f in files))
-        self.total.setText(f"{count(len(files), self.kind)}\n{size}" if files else "")
+        self.total.setText(f"{count(len(files), self.kind)}, {size}" if files else "")
         self._refresh_empty(files, shown)
 
     def _search_text(self, media):
@@ -129,7 +123,7 @@ class LibraryPage(Page):
 
     def _refresh_empty(self, files, shown):
         noun = NOUNS[self.kind][1]
-        for w in (self.find, self.sort, self.layout_button):
+        for w in (self.find, self.options):
             w.setVisible(bool(files))
         self.stack.setCurrentWidget(self.view if shown else self.empty)
         if shown:
@@ -147,18 +141,37 @@ class LibraryPage(Page):
                            f"Drop {noun} onto this window" + (
                                " and press Sync." if self.kind == "photo" else ", or find some, and press Sync."))
 
-    def _toggle_layout(self):
-        grid = not self.view.grid
-        self.state.settings.library_view = "grid" if grid else "list"
-        self.state.save_settings()
-        self.view.set_grid(grid)
-        self._show_layout()
+    def options_menu(self):
+        """How the files are sorted and shown."""
+        menu = QMenu(self)
+        for choices, current, pick in (
+                ({name: name for name in SORTS}, self.sort_by, self._sort),
+                ({"grid": "Grid", "list": "List"}, "grid" if self.view.grid else "list", self._set_layout)):
+            group = QActionGroup(menu)
+            for key, text in choices.items():
+                action = menu.addAction(text)
+                action.setCheckable(True)
+                action.setChecked(key == current)
+                action.triggered.connect(lambda _=False, k=key, p=pick: p(k))
+                group.addAction(action)
+            menu.addSeparator()
+        menu.addAction("Show folder", self._open_folder)
+        menu.addAction("Refresh", lambda: self.state.refresh(self.kind))
+        return menu
 
-    def _show_layout(self):
-        self.layout_button.set_icon("list" if self.view.grid else "layout-grid")
-        tip = "Show as list" if self.view.grid else "Show as grid"
-        self.layout_button.setToolTip(tip)
-        self.layout_button.setAccessibleName(tip)
+    def _open_options(self):
+        menu = self.options_menu()
+        corner = self.options.mapToGlobal(self.options.rect().bottomRight())
+        menu.exec(corner - QPoint(menu.sizeHint().width(), 0))
+
+    def _sort(self, name):
+        self.sort_by = name
+        self.refresh()
+
+    def _set_layout(self, layout):
+        self.state.settings.library_view = layout
+        self.state.save_settings()
+        self.view.set_grid(layout == "grid")
 
     # ── Working on the selection ──
 

@@ -10,14 +10,14 @@ import pytest  # noqa: E402
 pytest.importorskip("PySide6")
 
 from PIL import Image  # noqa: E402
-from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QUrl  # noqa: E402
-from PySide6.QtGui import QDropEvent  # noqa: E402
+from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt, QTimer, QUrl  # noqa: E402
+from PySide6.QtGui import QColor, QDropEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
 
 from core import downloader, media_manager  # noqa: E402
 from core.config import Settings  # noqa: E402
 from ui import widgets  # noqa: E402
-from ui.theme import COLOURS, contrast, theme, wave_colors  # noqa: E402
+from ui.theme import COLOURS, accent_colors, contrast, ground_colors, theme  # noqa: E402
 from ui.pages import library as library_page, playlists as playlists_page  # noqa: E402
 
 
@@ -102,11 +102,11 @@ def test_search_adds_to_queue_once_and_marks_what_is_there(window, monkeypatch):
     wait(lambda: page._shown == 2)
     first, second = page.results.itemAt(0).widget(), page.results.itemAt(1).widget()
     assert first.there.text() == "On your PSP" and second.there.text() == ""
-    button = second.buttons["audio"][0]
+    button = second.buttons["audio"]
     button.click()
     wait(lambda: not button.isEnabled())
     assert [(i.title, i.kind) for i in window.state.engine.items] == [("Other", "audio")]
-    assert second.buttons["video"][0].isEnabled()
+    assert second.buttons["video"].isEnabled()
 
 
 def test_search_error_says_what_to_do(window, monkeypatch):
@@ -188,9 +188,49 @@ def test_every_page_recoloured_and_narrow(window):
     page = window.pages["audio"]
     window.go("audio")
     QApplication.processEvents()
-    controls = [w for w in (page.find, page.sort, page.layout_button) if w.isVisible()]
+    controls = (page.total, page.find, page.options)
+    assert all(w.isVisible() for w in controls)
     assert all(a.geometry().right() < b.geometry().left() for a, b in zip(controls, controls[1:]))
-    assert window.crossbar.items["settings"].geometry().right() <= window.width()
+    bar = window.crossbar
+    assert bar.items["playlists"].geometry().right() < bar.more.geometry().left()
+    assert bar.more.geometry().right() <= window.width()
+
+
+def pick(menu, text):
+    next(a for a in menu.actions() if a.text() == text).trigger()
+
+
+def test_more_holds_the_other_pages(window):
+    bar = window.crossbar
+    assert [a.text() for a in bar.more_menu().actions()] == ["Backup", "Wireless", "Settings"]
+    pick(bar.more_menu(), "Wireless")
+    assert window.stack.currentWidget() is window.pages["wireless"] and bar.more.isChecked()
+    window.go("audio")
+    # Closing the menu without choosing keeps Music marked.
+    opened = []
+
+    def dismiss():
+        menu = QApplication.activePopupWidget()
+        opened.append(menu)
+        menu.close()
+    QTimer.singleShot(50, dismiss)
+    bar.more.click()
+    assert opened
+    assert bar.items["audio"].isChecked() and not bar.more.isChecked()
+
+
+def test_library_options_sort_and_change_the_layout(window):
+    page = window.pages["audio"]
+    window.go("audio")
+    os.utime(page.view.media_model.files[1].path, (1, 1))
+    window.state.refresh("audio")
+    wait(lambda: "audio" not in window.state.loading)
+    oldest = min(page.view.media_model.files, key=lambda f: f.mtime).stem
+    pick(page.options_menu(), "Oldest first")
+    assert page.view.media_model.files[0].stem == oldest
+    assert [a.text() for a in page.options_menu().actions() if a.isChecked()] == ["Oldest first", "Grid"]
+    pick(page.options_menu(), "List")
+    assert not page.view.grid and window.state.settings.library_view == "list"
 
 
 def test_queue_panel_opens_and_closes(window, samples):
@@ -205,22 +245,25 @@ def test_queue_panel_opens_and_closes(window, samples):
 
 def test_sync_button_fits_everything_it_says(window):
     window.resize(900, 620)
-    for text in ("Sync 100", "Try again", "Stopping…", "Stop"):
+    for text in ("Sync", "Try again", "Stopping…", "Stop"):
         window.dock.sync.setText(text)
         QApplication.processEvents()
         assert window.dock.sync.sizeHint().width() <= window.dock.sync.width(), text
 
 
 def test_seven_clicks_unlock_developer_mode(window):
-    logo, tab = window.crossbar.logo, window.crossbar.items["developer"]
+    logo = window.crossbar.logo
+
+    def listed():
+        return "Developer" in [a.text() for a in window.crossbar.more_menu().actions()]
     for _ in range(6):
         logo.click()
     assert not window.state.settings.developer and "1 more click" in window.toast._text.text()
     logo.click()
-    assert window.state.settings.developer and tab.isVisible()
+    assert window.state.settings.developer and listed()
     assert window.stack.currentWidget() is window.pages["developer"]
     window.state.set_developer(False)
-    assert not tab.isVisible() and window.stack.currentWidget() is window.pages["settings"]
+    assert not listed() and window.stack.currentWidget() is window.pages["settings"]
 
 
 def test_demo_psp_can_be_pulled_out_during_a_sync(window, tmp_path, monkeypatch):
@@ -240,14 +283,27 @@ def test_demo_psp_can_be_pulled_out_during_a_sync(window, tmp_path, monkeypatch)
     wait(lambda: not state.device.demo)
 
 
-def test_every_wave_colour_keeps_white_text_readable():
+def test_every_background_keeps_white_text_readable():
     for key in COLOURS:
-        for shade in wave_colors(key):
+        for shade in ground_colors(key):
             assert contrast(shade, "#ffffff") >= 4.5, key
         theme.apply(key, notify=False)
         for ground in ("bg", "surface", "raised"):
             for ink in ("text", "muted"):
                 assert contrast(getattr(theme, ground), getattr(theme, ink)) >= 4.5, (key, ground, ink)
+
+
+def test_accent_follows_the_background_and_stands_out():
+    for key, (_, hue, _) in COLOURS.items():
+        theme.apply(key, notify=False)
+        for accent in accent_colors(key):
+            turn = abs(QColor(accent).hslHue() - hue)
+            assert min(turn, 360 - turn) <= 3, key
+            assert contrast(accent, theme.on_accent) >= 7, key
+        assert theme.accent == accent_colors(key)[0]
+        for ground in (*theme.ground, theme.surface, theme.dock):
+            assert contrast(theme.accent, ground) >= 4, (key, ground)
+    assert len({accent_colors(key)[0] for key in COLOURS}) == len(COLOURS)
 
 
 def test_crop_covers_the_frame_and_keeps_the_ratio(qt):

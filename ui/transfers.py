@@ -75,7 +75,6 @@ class TransferRow(QFrame):
     def __init__(self, state, item):
         super().__init__()
         self.state, self.item = state, item
-        self.setObjectName("rowline")
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 9, 6, 9)
         row.setSpacing(10)
@@ -190,7 +189,7 @@ class QueuePanel(QFrame):
                     self.list.removeWidget(row)
                     self.list.insertWidget(n, row)
                 row.refresh()
-        self.clear_done.setEnabled(any(i.finished for i in items))
+        self.clear_done.setVisible(any(i.finished for i in items))
         if not items:
             self.hide()
 

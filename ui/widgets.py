@@ -1,9 +1,7 @@
 """Small building blocks shared by every page."""
 
-import math
-
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import (
     QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
@@ -241,88 +239,18 @@ class Thumb(QWidget):
             draw_placeholder(p, self.rect(), self.icon, 5, min(20, self.height() - 12), *colors)
 
 
-def paint_wave(painter, w, h, phase=0.6, level=0.62, strength=1.0):
-    """The PSP menu's ribbons over the month's colour. `level` is their height in the picture."""
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    bright, middle, deep = theme.wave
-    ground = QLinearGradient(0, 0, w, h)
-    ground.setColorAt(0, QColor(bright))
-    ground.setColorAt(0.5, QColor(middle))
-    ground.setColorAt(1, QColor(deep))
-    painter.fillRect(QRectF(0, 0, w, h), ground)
-    painter.setPen(Qt.PenStyle.NoPen)
-    reach = min(h, w * 0.6)
-    for n in range(4):
-        top, bottom = [], []
-        for x in range(0, int(w) + 13, 12):
-            t = x / max(1, w)
-            y = h * level + reach * (0.055 * n + 0.13 * math.sin(t * 4.4 + phase + n * 0.8))
-            top.append(QPointF(x, y))
-            bottom.append(QPointF(x, y + reach * (0.045 + 0.08 * math.sin(t * 3.0 - phase * 0.7 + n * 1.5))))
-        ribbon = QPainterPath(top[0])
-        for point in top[1:] + bottom[::-1]:
-            ribbon.lineTo(point)
-        shine = QLinearGradient(0, 0, w, 0)
-        shine.setColorAt(0, QColor(255, 255, 255, 0))
-        shine.setColorAt(0.35 + 0.12 * n, QColor(255, 255, 255, round((44 - 8 * n) * strength)))
-        shine.setColorAt(1, QColor(255, 255, 255, 6))
-        painter.setBrush(shine)
-        painter.drawPath(ribbon)
-
-
 class Backdrop(QWidget):
-    """The window's background: one still wave behind everything."""
+    """The window's background: a plain, soft gradient in the chosen colour."""
 
     def __init__(self):
         super().__init__()
-        self._picture = None
-        theme.changed.connect(self._repaint)
-
-    def _repaint(self):
-        self._picture = None
-        self.update()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._picture = None
-
-    def paintEvent(self, event):
-        if self._picture is None:  # drawn once per size, so scrolling over it stays cheap
-            ratio = self.devicePixelRatioF()
-            self._picture = QPixmap(self.size() * ratio)
-            self._picture.setDevicePixelRatio(ratio)
-            p = QPainter(self._picture)
-            paint_wave(p, self.width(), self.height(), level=0.6, strength=0.8)
-            p.end()
-        QPainter(self).drawPixmap(0, 0, self._picture)
-
-
-class Wave(QWidget):
-    """A rounded piece of wave that is still, and moves only while something is being copied."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._phase = 0.6
-        self._timer = QTimer(self, interval=40)
-        self._timer.timeout.connect(self._tick)
         theme.changed.connect(self.update)
 
-    def set_active(self, active):
-        self._timer.start() if active else self._timer.stop()
-
-    def _tick(self):
-        self._phase += 0.035
-        if self.isVisible():
-            self.update()
-
     def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        clip = QPainterPath()
-        clip.addRoundedRect(QRectF(self.rect()), 12, 12)
-        p.setClipPath(clip)
-        p.translate(0, -self.height() * 0.25)
-        paint_wave(p, self.width(), self.height() * 1.5, self._phase, 0.5, 1.7)
+        ground = QLinearGradient(0, 0, self.width(), self.height())
+        for at, color in zip((0, 0.5, 1), theme.ground):
+            ground.setColorAt(at, QColor(color))
+        QPainter(self).fillRect(self.rect(), ground)
 
 
 class Toast(QFrame):
@@ -353,7 +281,7 @@ class Toast(QFrame):
     def place(self):
         # Above the dock and the library's selection bar, which should stay usable.
         area = self.parentWidget().rect()
-        self.move((area.width() - self.width()) // 2, area.height() - self.height() - 176)
+        self.move((area.width() - self.width()) // 2, area.height() - self.height() - 148)
 
 
 # ── Dialogs ──

@@ -4,9 +4,12 @@ from ui.widgets import label
 
 
 class Page(QWidget):
-    """A page with a title row. Pages put their controls in self.header and self.body."""
+    """A page with a row for its controls. Pages use self.header and self.body.
 
-    def __init__(self, state, title):
+    Only pages behind More need a title; the others are named by the bar above them.
+    """
+
+    def __init__(self, state, title=""):
         super().__init__()
         self.state = state
         self.setObjectName("page")
@@ -15,8 +18,8 @@ class Page(QWidget):
         self.body.setSpacing(12)
         self.header = QHBoxLayout()
         self.header.setSpacing(8)
-        self.title = label(title, "title")
-        self.header.addWidget(self.title)
+        if title:
+            self.header.addWidget(label(title, "title"))
         self.body.addLayout(self.header)
 
     def shown(self):
