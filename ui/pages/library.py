@@ -4,7 +4,7 @@ import os
 
 from PySide6.QtCore import QPoint, QUrl, Qt
 from PySide6.QtGui import QActionGroup, QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QMenu, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLineEdit, QMenu, QStackedWidget, QWidget
 
 from core import media_manager
 from core.config import format_size
@@ -12,6 +12,7 @@ from core.device import get_media_dir
 from ui.cover_editor import CoverEditor
 from ui.media_view import MediaView, cache
 from ui.pages.base import Page
+from ui.scale import HBox, VBox
 from ui.state import run_async
 from ui.widgets import Button, ElidedLabel, EmptyState, ask_text, confirm, label
 
@@ -35,7 +36,7 @@ class LibraryPage(Page):
         self.kind = kind
         self.sort_by = next(iter(SORTS))
 
-        tools = QHBoxLayout()
+        tools = HBox()
         tools.setSpacing(4)
         self.find = QLineEdit(placeholderText="Filter")
         self.find.setAccessibleName(f"Filter {TITLES[kind].lower()}")
@@ -62,7 +63,7 @@ class LibraryPage(Page):
 
         # What is selected, and what can be done with it
         self.actions = QWidget()
-        col = QVBoxLayout(self.actions)
+        col = VBox(self.actions)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(2)
         self.selected_text = label(name="name", wrap=True)
@@ -75,7 +76,7 @@ class LibraryPage(Page):
         self.b_rename = Button("Rename", on_click=self.rename)
         self.b_delete = Button("Delete", on_click=self.delete)
         for pair in ((self.b_playlist, self.b_cover), (self.b_rename, self.b_delete)):
-            row = QHBoxLayout()
+            row = HBox()
             row.setSpacing(8)
             for b in pair:
                 row.addWidget(b)
@@ -100,6 +101,11 @@ class LibraryPage(Page):
         if grid != self.view.grid:  # changed on another page
             self.view.set_grid(grid)
         (self.view if self.view.isVisibleTo(self) else self).setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _fit_side(self):
+        super()._fit_side()
+        if hasattr(self, "b_delete"):
+            self._selection_changed()  # how much of a long name fits has changed
 
     def _library_changed(self, kind):
         if kind == self.kind:

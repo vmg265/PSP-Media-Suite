@@ -3,11 +3,12 @@
 from PIL import Image
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QSlider, QWidget
+from PySide6.QtWidgets import QDialog, QFileDialog, QSlider, QWidget
 
 from core.media_manager import IMPORT_EXTS, load_cover
 from ui.state import run_async
-from ui.theme import theme
+from ui.scale import HBox, sized
+from ui.theme import px, theme
 from ui.widgets import Button, Dialog, label, to_qimage
 
 
@@ -16,13 +17,13 @@ class CropView(QWidget):
 
     def __init__(self, ratio):
         super().__init__()
-        self.setFixedSize(500, 340)
+        sized(self, 500, 340)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("Picture position. Arrow keys move it, plus and minus zoom.")
-        h = 280
+        h = px(280)
         w = h * ratio
-        self.frame = QRectF((500 - w) / 2, (340 - h) / 2, w, h)
+        self.frame = QRectF((px(500) - w) / 2, (px(340) - h) / 2, w, h)
         self.source = self.image = None
         self.zoom, self.offset, self._drag = 1.0, QPointF(), None
 
@@ -120,7 +121,7 @@ class CoverEditor(Dialog):
         self.body.addWidget(label(f"Cover for “{media.stem}”", "heading", wrap=True))
         self.view = CropView(1.0 if media.kind == "audio" else 4 / 3)
         self.body.addWidget(self.view)
-        row = QHBoxLayout()
+        row = HBox()
         row.addWidget(label("Zoom", "muted"))
         self.slider = QSlider(Qt.Orientation.Horizontal, minimum=100, maximum=500)
         self.slider.setAccessibleName("Zoom")

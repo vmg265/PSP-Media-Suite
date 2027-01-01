@@ -5,11 +5,12 @@ import math
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import (
-    QButtonGroup, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QButtonGroup, QDialog, QFrame, QLabel, QLineEdit, QPushButton, QSizePolicy, QWidget,
 )
 
 from ui import icons
-from ui.theme import font, theme
+from ui.scale import HBox, VBox, sized
+from ui.theme import font, px, theme
 
 
 SEPARATOR = "  \u2022  "
@@ -117,26 +118,27 @@ class Button(QPushButton):
     def setText(self, text):
         super().setText(text.replace("&", "&&"))  # a single & would underline the next letter
         # With text beside it the icon gets some empty space on its right as a gap.
-        self.setIconSize(QSize(23 if text else 18, 18))
+        self.refresh_icon()
 
     def set_icon(self, name):
         self._icon = name
         self.refresh_icon()
 
     def refresh_icon(self):
+        self.setIconSize(QSize(px(23 if self.text() else 18), px(18)))
         if not self._icon:
             return
         color = {"primary": theme.on_accent, "white": theme.dark}.get(self.objectName(), theme.text)
         if self._color:
             color = self._color if self._color.startswith("#") else getattr(theme, self._color)
-        self.setIcon(icons.icon(self._icon, color, 18, disabled=theme.muted, gap=5 if self.text() else 0))
+        self.setIcon(icons.icon(self._icon, color, px(18), disabled=theme.muted, gap=px(5) if self.text() else 0))
 
 
 class IconLabel(QLabel):
     def __init__(self, name, color="muted", size=18):
         super().__init__()
         self._name, self._color, self._size = name, color, size
-        self.setFixedSize(size, size)
+        sized(self, size, size)
         theme.changed.connect(self.refresh_icon)
         self.refresh_icon()
 
@@ -145,7 +147,7 @@ class IconLabel(QLabel):
         self.refresh_icon()
 
     def refresh_icon(self):
-        self.setPixmap(icons.pixmap(self._name, self._color if self._color.startswith("#") else getattr(theme, self._color), self._size))
+        self.setPixmap(icons.pixmap(self._name, self._color if self._color.startswith("#") else getattr(theme, self._color), px(self._size)))
 
 
 class Segments(QFrame):
@@ -155,7 +157,7 @@ class Segments(QFrame):
     def __init__(self, options, current=None):
         super().__init__()
         self.setObjectName("segments")
-        row = QHBoxLayout(self)
+        row = HBox(self)
         row.setContentsMargins(3, 3, 3, 3)
         row.setSpacing(2)
         self._group = QButtonGroup(self)
@@ -182,7 +184,7 @@ class Card(QFrame):
     def __init__(self, spacing=12, margins=(22, 18, 22, 20)):
         super().__init__()
         self.setObjectName("card")
-        self.body = QVBoxLayout(self)
+        self.body = VBox(self)
         self.body.setContentsMargins(*margins)
         self.body.setSpacing(spacing)
 
@@ -192,12 +194,12 @@ class EmptyState(QWidget):
 
     def __init__(self, title="", text=""):
         super().__init__()
-        col = QVBoxLayout(self)
+        col = VBox(self)
         col.setContentsMargins(0, 8, 0, 0)
         col.setSpacing(6)
         self.title = label(title, "name", wrap=True)
         self.text = label(text, "lead", wrap=True)
-        self.text.setMaximumWidth(520)
+        sized(self.text, max_width=520)
         col.addWidget(self.title)
         col.addWidget(self.text)
         col.addStretch(1)
@@ -213,7 +215,7 @@ class Thumb(QWidget):
     def __init__(self, icon, width, height):
         super().__init__()
         self.icon, self.image = icon, None
-        self.setFixedSize(width, height)
+        sized(self, width, height)
 
     def set_image(self, image):
         self.image = image
@@ -225,7 +227,7 @@ class Thumb(QWidget):
         if self.image:
             draw_cover(p, self.rect(), self.image, 4)
         else:
-            draw_placeholder(p, self.rect(), self.icon, 4, 22)
+            draw_placeholder(p, self.rect(), self.icon, 4, px(22))
 
 
 class BigTitle(QLabel):
@@ -233,7 +235,7 @@ class BigTitle(QLabel):
 
     def __init__(self, text):
         super().__init__(text)
-        self._limit = 176
+        self._limit = 150
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         theme.changed.connect(self.update)
         self._fit()
@@ -274,7 +276,7 @@ class Blocks(QWidget):
     def __init__(self):
         super().__init__()
         self._value = 0.0
-        self.setFixedHeight(18)
+        sized(self, height=18)
 
     def set_value(self, value):
         if round(value * self.COUNT) != round(self._value * self.COUNT):
@@ -283,9 +285,10 @@ class Blocks(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        filled, step = round(self._value * self.COUNT), (self.width() + self.GAP) / self.COUNT
+        gap = px(self.GAP)
+        filled, step = round(self._value * self.COUNT), (self.width() + gap) / self.COUNT
         for n in range(self.COUNT):
-            left, right = round(n * step), round((n + 1) * step) - self.GAP
+            left, right = round(n * step), round((n + 1) * step) - gap
             p.fillRect(left, 0, right - left, self.height(), QColor(theme.accent if n < filled else theme.deep))
 
 
@@ -295,7 +298,7 @@ class Toast(QFrame):
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("toast")
-        row = QHBoxLayout(self)
+        row = HBox(self)
         row.setContentsMargins(16, 12, 20, 12)
         self._icon = IconLabel("info", "muted", 18)
         self._text = label()
@@ -316,7 +319,7 @@ class Toast(QFrame):
 
     def place(self):
         area = self.parentWidget().rect()
-        self.move((area.width() - self.width()) // 2, area.height() - self.height() - 104)  # just above the dock
+        self.move((area.width() - self.width()) // 2, area.height() - self.height() - px(104))  # just above the dock
 
 
 # ── Dialogs ──
@@ -327,14 +330,14 @@ class Dialog(QDialog):
     def __init__(self, parent, title, width=420):
         super().__init__(parent.window() if parent else None)
         self.setWindowTitle(title)
-        self.setMinimumWidth(width)
-        outer = QVBoxLayout(self)
+        sized(self, min_width=width)
+        outer = VBox(self)
         outer.setContentsMargins(22, 20, 22, 18)
         outer.setSpacing(14)
-        self.body = QVBoxLayout()
+        self.body = VBox()
         self.body.setSpacing(10)
         outer.addLayout(self.body, 1)
-        self.buttons = QHBoxLayout()
+        self.buttons = HBox()
         self.buttons.addStretch(1)
         outer.addLayout(self.buttons)
 

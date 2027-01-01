@@ -3,14 +3,15 @@
 from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMenu, QStackedWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QDialog, QLineEdit, QListWidget, QListWidgetItem, QMenu, QStackedWidget, QWidget,
 )
 
 from core import media_manager as mm
 from ui import icons
 from ui.pages.base import Page
 from ui.pages.library import NOUNS, count
-from ui.theme import theme
+from ui.scale import HBox, VBox, sized
+from ui.theme import px, theme
 from ui.widgets import Button, Dialog, ElidedLabel, EmptyState, Segments, ask_text, confirm, label
 
 LINE = Qt.ItemDataRole.UserRole
@@ -28,7 +29,7 @@ class PickMedia(Dialog):
         self.find.textChanged.connect(self._filter)
         self.body.addWidget(self.find)
         self.list = QListWidget(objectName="plain")
-        self.list.setMinimumHeight(340)
+        sized(self.list, min_height=340)
         for f in files:
             item = QListWidgetItem(f.stem)
             item.setData(LINE, f)
@@ -65,7 +66,7 @@ class PickMedia(Dialog):
 
 class PlaylistsPage(Page):
     def __init__(self, state):
-        super().__init__(state, "Playlists")
+        super().__init__(state, "Playlists", limit=1100)
         self.kind, self.name = "audio", None
         self.kinds = Segments([("audio", "Music"), ("video", "Video")])
         self.kinds.picked.connect(self._pick_kind)
@@ -87,11 +88,11 @@ class PlaylistsPage(Page):
         main = QWidget()
         self.stack.addWidget(main)
 
-        right = QVBoxLayout(main)
+        right = VBox(main)
         right.setContentsMargins(0, 4, 0, 0)
         right.setSpacing(12)
-        head = QHBoxLayout()
-        text = QVBoxLayout()
+        head = HBox()
+        text = VBox()
         text.setSpacing(1)
         self.playlist_title = ElidedLabel(name="name")
         self.playlist_info = label(name="lead")
@@ -108,7 +109,6 @@ class PlaylistsPage(Page):
         self.tracks.setToolTip("Drag to change the order")
         self.tracks.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.tracks.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.tracks.setIconSize(QSize(16, 16))
         self.tracks.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.tracks.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.tracks.model().rowsMoved.connect(self._reordered)
@@ -116,7 +116,7 @@ class PlaylistsPage(Page):
         right.addWidget(self.tracks, 1)
         # Only there while something is selected
         self.actions = QWidget()
-        foot = QHBoxLayout(self.actions)
+        foot = HBox(self.actions)
         foot.setContentsMargins(0, 0, 0, 0)
         foot.addStretch(1)
         self.up = Button(icon="arrow-up", style="icononly", tip="Move up", on_click=lambda: self._move(-1))
@@ -179,6 +179,7 @@ class PlaylistsPage(Page):
 
     def _show_tracks(self):
         self.tracks.clear()
+        self.tracks.setIconSize(QSize(px(16), px(16)))
         if not self.name or not self.drive:
             return
         found = self._attempt(lambda: mm.resolve_playlist(self.drive, self.kind, self.name, self.state.library[self.kind])) or []
@@ -189,7 +190,7 @@ class PlaylistsPage(Page):
             missing += gone
             text = media.stem if media else line.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
             item = QListWidgetItem(text + ("   (not on the PSP any more)" if gone else ""))
-            item.setIcon(icons.icon("circle-alert" if gone else "grip-vertical", theme.bad if gone else theme.muted, 16))
+            item.setIcon(icons.icon("circle-alert" if gone else "grip-vertical", theme.bad if gone else theme.muted, px(16)))
             if gone:
                 item.setForeground(QColor(theme.bad))
             item.setData(LINE, line)

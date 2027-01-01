@@ -6,6 +6,7 @@ pick. Every other colour is a darker or lighter step of it, so they always match
 
 import datetime
 import os
+import re
 import tempfile
 
 from PySide6.QtCore import QObject, Signal
@@ -86,6 +87,7 @@ class _Theme(QObject):
     def __init__(self):
         super().__init__()
         self.colors = {}
+        self.scale = 1.0
         self.apply("month", notify=False)
 
     def __getattr__(self, name):
@@ -111,11 +113,24 @@ class _Theme(QObject):
             self.changed.emit()
 
 
+    def set_scale(self, scale):
+        """How much larger than written everything is drawn. See ui.scale."""
+        if scale != self.scale:
+            self.scale = scale
+            self.changed.emit()
+
+
 theme = _Theme()
 
+
+def px(size):
+    """A size in the code as pixels on this screen."""
+    return round(size * theme.scale)
+
+
 # M PLUS 1 stands in for the Japanese the other two do not have.
-TEXT_FONTS = ["Saira", "M PLUS 1"]
-DISPLAY_FONTS = ["Saira ExtraCondensed", "Saira ExtraCondensed ExCond", "M PLUS 1"]  # the file goes by either name
+TEXT_FONTS = ["Google Sans Flex", "M PLUS 1"]
+DISPLAY_FONTS = ["Google Sans Flex Condensed", "M PLUS 1"]
 
 
 def load_fonts():
@@ -144,15 +159,19 @@ def _icon_file(name, color):
 
 
 def _pill(height, side):
-    """A fully rounded button. Qt ignores a radius over half the height, so the height is fixed."""
+    """A fully rounded button. Qt ignores a radius over half the height, so the height is fixed.
+
+    PX marks sizes that are final; stylesheet() scales the others.
+    """
+    height = px(height)
     inner = height - 4  # the border that shows focus
-    return (f"min-height: {inner}px; max-height: {inner}px; border: 2px solid transparent; "
-            f"border-radius: {height // 2}px; padding: 0 {side}px;")
+    return (f"min-height: {inner}PX; max-height: {inner}PX; border: 2PX solid transparent; "
+            f"border-radius: {height // 2}PX; padding: 0 {side}px;")
 
 
 def stylesheet():
     c = theme.colors
-    return f"""
+    sheet = f"""
 * {{ outline: none; }}
 QWidget {{ color: {c['text']}; font-size: 15px; }}
 #root, QDialog {{ background: {c['bg']}; }}
@@ -167,7 +186,7 @@ QWidget {{ color: {c['text']}; font-size: 15px; }}
 #small {{ font-size: 14px; }}
 #good {{ color: {c['good']}; font-weight: 600; }}
 #bad {{ color: {c['bad']}; font-size: 14px; }}
-#address {{ font-family: "Saira ExtraCondensed", "Saira ExtraCondensed ExCond"; font-size: 48px; font-weight: 700; }}
+#address {{ font-family: "Google Sans Flex Condensed"; font-size: 46px; font-weight: 700; }}
 QToolTip {{ background: {c['dark']}; color: {c['text']}; border: none; padding: 6px 9px; }}
 
 QPushButton {{ {_pill(40, 18)} background: {c['deep']}; font-weight: 600; }}
@@ -184,9 +203,9 @@ QPushButton#white:focus {{ border-color: {c['dark']}; }}
 QPushButton#white:disabled {{ background: {c['deep']}; color: #ffffff; }}
 QPushButton#link {{ {_pill(36, 0)} background: transparent; text-align: left; }}
 QPushButton#link:hover {{ text-decoration: underline; }}
-QPushButton#icononly {{ {_pill(40, 0)} min-width: 36px; max-width: 36px; background: transparent; }}
+QPushButton#icononly {{ {_pill(40, 0)} min-width: {px(40) - 4}PX; max-width: {px(40) - 4}PX; background: transparent; }}
 QPushButton#icononly:hover {{ background: {c['deep']}; }}
-QPushButton#insearch {{ {_pill(42, 0)} min-width: 38px; max-width: 38px; background: transparent; }}
+QPushButton#insearch {{ {_pill(42, 0)} min-width: {px(42) - 4}PX; max-width: {px(42) - 4}PX; background: transparent; }}
 QPushButton#insearch:hover {{ background: {c['accent']}; }}
 QPushButton::menu-indicator {{ image: none; width: 0; }}
 QPushButton#nav {{ {_pill(44, 19)} background: transparent; font-size: 19px; }}
@@ -195,7 +214,7 @@ QPushButton#nav:checked {{ background: #ffffff; color: {c['dark']}; }}
 QPushButton#nav:focus {{ border-color: {c['accent']}; }}
 QPushButton#segment {{ {_pill(36, 16)} background: transparent; }}
 QPushButton#segment:checked {{ background: {c['accent']}; color: {c['on_accent']}; }}
-#segments {{ background: {c['deep']}; border-radius: 20px; }}
+#segments {{ background: {c['deep']}; border-radius: {px(36) // 2 + px(3)}PX; }}
 #card QPushButton, #card QComboBox, #card #segments {{ background: {c['bg']}; }}
 #card QPushButton:hover, #card QComboBox:hover {{ background: {c['deeper']}; }}
 #card QPushButton:disabled {{ background: {c['deeper']}; }}
@@ -237,7 +256,7 @@ QProgressBar {{ background: {c['deep']}; border: none; max-height: 6px; min-heig
 QProgressBar::chunk {{ background: {c['accent']}; }}
 QSlider {{ min-height: 24px; }}
 QSlider::groove:horizontal {{ background: {c['deep']}; height: 6px; border-radius: 3px; }}
-QSlider::handle:horizontal {{ background: {c['accent']}; width: 18px; margin: -6px 0; border-radius: 9px; }}
+QSlider::handle:horizontal {{ background: {c['accent']}; width: 18px; margin: -6px 0; border-radius: {px(18) // 2}PX; }}
 
 QListView, QPlainTextEdit, QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 QListView#plain::item {{ padding: 9px 12px; border-radius: 8px; }}
@@ -258,3 +277,4 @@ QScrollBar::handle:vertical:hover {{ background: {c['deeper']}; }}
 QScrollBar:horizontal {{ height: 0; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; border: none; height: 0; width: 0; }}
 """
+    return re.sub(r"(\d+)px", lambda size: f"{px(int(size[1]))}px", sheet).replace("PX", "px")

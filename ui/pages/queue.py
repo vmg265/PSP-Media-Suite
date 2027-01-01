@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QMenu, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QFileDialog, QMenu, QScrollArea, QSizePolicy, QStackedWidget, QWidget,
 )
 
 from core.config import format_time
@@ -12,6 +12,7 @@ from core.transcoder import VIDEO_FITS, VIDEO_QUALITIES
 from core.transfer import DONE, FAILED, QUEUED, SKIPPED, WORKING
 from ui.media_view import KIND_ICONS
 from ui.pages.base import Page
+from ui.scale import HBox, VBox
 from ui.state import run_async
 from ui.widgets import SEPARATOR, Blocks, Button, ElidedLabel, EmptyState, Thumb, label, to_qimage
 
@@ -89,14 +90,14 @@ class QueueRow(QWidget):
         super().__init__()
         self.state, self.item = state, item
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        row = QHBoxLayout(self)
+        row = HBox(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(14)
         self.thumb = Thumb(thumb_icon(item), 56, 56)
         row.addWidget(self.thumb, 0, Qt.AlignmentFlag.AlignTop)
-        col = QVBoxLayout()
+        col = VBox()
         col.setSpacing(5)
-        top = QHBoxLayout()
+        top = HBox()
         top.setSpacing(14)
         self.title = ElidedLabel(item.title, "strong")
         self.meta = label(name="muted")
@@ -161,11 +162,11 @@ class QueuePage(Page):
     """Everything in the queue. While copying, its title is how far along it is."""
 
     def __init__(self, state):
-        super().__init__(state, "Queue")
+        super().__init__(state, "Queue", limit=1100)
         self._rows = {}
         engine = state.engine
         self.side.addStretch(1)
-        buttons = QHBoxLayout()
+        buttons = HBox()
         buttons.setSpacing(8)
         self.clear_done = Button("Clear finished", on_click=lambda: engine.clear(finished_only=True))
         self.clear_all = Button("Clear all", on_click=engine.clear)
@@ -179,7 +180,7 @@ class QueuePage(Page):
         self.scroll = QScrollArea(widgetResizable=True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         holder = QWidget()
-        self.list = QVBoxLayout(holder)
+        self.list = VBox(holder)
         self.list.setContentsMargins(0, 6, 12, 12)
         self.list.setSpacing(18)
         self.list.addStretch(1)

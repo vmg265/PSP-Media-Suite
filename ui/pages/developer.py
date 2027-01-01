@@ -4,7 +4,7 @@ import os
 import platform
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout
+from PySide6.QtWidgets import QCheckBox
 
 from core import media_manager
 from core.config import APP_VERSION, CONFIG_PATH, LOG_PATH
@@ -12,6 +12,7 @@ from core.demo import MODELS, demo
 from core.transcoder import get_ffmpeg_path
 from ui.nav import SettingsLinks
 from ui.pages.base import Page
+from ui.scale import HBox, sized
 from ui.state import run_async
 from ui.widgets import Button, Card, Segments, confirm, label
 
@@ -43,7 +44,7 @@ class DeveloperPage(Page):
         self.folder = Button("Show folder", on_click=self._open_folder)
         self.reset = Button("Start over", tip="Delete the demo PSP and its samples", on_click=self._reset)
         for pair in ((self.files, self.pull), (self.folder, self.reset)):
-            row = QHBoxLayout()
+            row = HBox()
             row.setSpacing(8)
             for b in pair:
                 row.addWidget(b)
@@ -57,14 +58,13 @@ class DeveloperPage(Page):
         about.body.addWidget(label("This installation", "heading"))
         for name, value in (("Version", APP_VERSION), ("System", platform.platform()), ("Python", platform.python_version()),
                             ("FFmpeg", get_ffmpeg_path()), ("Settings", CONFIG_PATH), ("Error log", LOG_PATH), ("Demo PSP", demo.root)):
-            line = QHBoxLayout()
+            line = HBox()
             title = label(name, "muted")
-            title.setFixedWidth(100)
+            sized(title, width=100)
             line.addWidget(title)
             line.addWidget(label(value.replace(os.sep, os.sep + "\u200b"), selectable=True, wrap=True), 1)  # may wrap after a slash
             about.body.addLayout(line)
-        col.addWidget(about)
-        col.addStretch(1)
+        col.addWidget(about, new_column=True)
         state.devices_changed.connect(self.refresh)
         state.queue_changed.connect(self.refresh)
         self.refresh()

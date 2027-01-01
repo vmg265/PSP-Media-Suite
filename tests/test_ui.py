@@ -18,7 +18,8 @@ from core import downloader, media_manager  # noqa: E402
 from core.config import Settings  # noqa: E402
 from ui import widgets  # noqa: E402
 from ui.nav import SettingsLinks  # noqa: E402
-from ui.theme import COLOURS, accent_colors, contrast, font, ground_colors, load_fonts, theme  # noqa: E402
+from ui.scale import LARGEST, scale_for  # noqa: E402
+from ui.theme import COLOURS, accent_colors, contrast, font, ground_colors, load_fonts, px, theme  # noqa: E402
 from ui.pages import library as library_page, playlists as playlists_page  # noqa: E402
 
 
@@ -214,6 +215,12 @@ def test_big_titles_fit_their_column(window):
             assert letters.horizontalAdvance(page.title.text()) <= page.title.width() + 1, (size, key)
 
 
+def choices_fit(page):
+    for box in page.findChildren(QComboBox):
+        longest = max(box.fontMetrics().horizontalAdvance(box.itemText(n)) for n in range(box.count()))
+        assert longest + px(48) <= box.width(), (box.accessibleName(), theme.scale)
+
+
 def test_nothing_runs_off_the_side_of_a_small_window(window, monkeypatch):
     window.state.set_developer(True)
     window.resize(900, 620)
@@ -224,9 +231,7 @@ def test_nothing_runs_off_the_side_of_a_small_window(window, monkeypatch):
         QApplication.processEvents()
         scroll = window.pages[key].findChild(QScrollArea)
         assert scroll.widget().minimumSizeHint().width() <= scroll.viewport().width(), key
-        for box in window.pages[key].findChildren(QComboBox):
-            longest = max(box.fontMetrics().horizontalAdvance(box.itemText(n)) for n in range(box.count()))
-            assert longest + 50 <= box.width(), box.accessibleName()
+        choices_fit(window.pages[key])
     window.go("audio")
     page = window.pages["audio"]
     monkeypatch.setattr(media_manager.MediaFile, "stem", "A Song Title So Long That It Never Fits on One Line of Anything")
@@ -236,6 +241,45 @@ def test_nothing_runs_off_the_side_of_a_small_window(window, monkeypatch):
     text = page.selected_text
     assert text.text().endswith("…")
     wait(lambda: text.heightForWidth(text.width()) <= text.height(), 2)  # the layout settles in a few passes
+
+
+def test_scale_grows_with_the_window_but_slower():
+    assert scale_for(900, 620) == scale_for(1320, 820) == 1
+    sizes = [(1600, 1000), (1920, 1080), (2560, 1440), (3840, 2160)]
+    scales = [scale_for(*size) for size in sizes]
+    assert scales == sorted(set(scales)) and scales[-1] <= LARGEST
+    assert all(scale * 1320 < w and scale * 820 < h for scale, (w, h) in zip(scales, sizes))
+    assert scale_for(3440, 1440) == scale_for(2560, 1440)  # a wide screen shows more instead
+
+
+def test_large_windows_use_their_room_and_shrink_back(window):
+    audio, settings = window.pages["audio"], window.pages["settings"]
+    backup = window.pages["backup"]
+
+    def resize(w, h):
+        window.resize(w, h)
+        wait(lambda: theme.scale == scale_for(w, h))
+        for key in window.pages:
+            window.go(key)
+            QApplication.processEvents()
+            page = window.pages[key]
+            letters = QFontMetricsF(font(page.title._size, 700, display=True))
+            assert letters.horizontalAdvance(page.title.text()) <= page.title.width() + 1, key
+            scroll = page.findChild(QScrollArea)
+            if scroll:
+                assert scroll.widget().minimumSizeHint().width() <= scroll.viewport().width(), key
+            choices_fit(page)
+        row = audio.view.viewport().width() // audio.view.cell_size().width()
+        columns = {c.mapTo(settings, c.rect().topLeft()).x() for c in settings.findChildren(widgets.Card)}
+        return row, len(columns), window.dock.height(), window.dock.sync.font().pixelSize()
+    small = resize(1320, 820)
+    assert small[:3] == (4, 1, 86)
+    resize(1920, 1080)
+    large = resize(2560, 1440)
+    assert large[0] >= 5 and large[1] == 2 and large[2] > 120 and large[3] > small[3]
+    assert backup.status_card.isHidden()  # moving cards between columns must not reveal it
+    assert resize(3440, 1440)[0] >= 7
+    assert resize(1320, 820) == small
 
 
 def pick(menu, text):
@@ -322,10 +366,10 @@ def test_demo_psp_can_be_pulled_out_during_a_sync(window, tmp_path, monkeypatch)
 
 
 def test_bundled_fonts_are_the_ones_used(qt):
-    assert QFontInfo(font()).family().startswith("Saira")
-    assert QFontInfo(font(100, 700, display=True)).family().startswith("Saira ExtraCondensed")
+    assert QFontInfo(font()).family().startswith("Google Sans Flex")
+    assert QFontInfo(font(100, 700, display=True)).family().startswith("Google Sans Flex Condensed")
     narrow, normal = (QFontMetricsF(font(100, 700, display=d)).horizontalAdvance("Playlists") for d in (True, False))
-    assert narrow < normal * 0.7
+    assert narrow < normal * 0.8
 
 
 def test_every_background_keeps_white_text_readable():

@@ -2,15 +2,16 @@
 
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QActionGroup, QIcon
-from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QMenu
+from PySide6.QtWidgets import QFileDialog, QFrame, QMenu
 
 from core.config import format_size
 from core.device import eject_device
 from core.transfer import DONE, FAILED, QUEUED
 from ui import icons
 from ui.pages.queue import add_files, summary
+from ui.scale import HBox, sized
 from ui.state import run_async
-from ui.theme import theme
+from ui.theme import px, theme
 from ui.widgets import Button, label
 
 
@@ -21,8 +22,8 @@ class Dock(QFrame):
         super().__init__()
         self.state = state
         self.setObjectName("dock")
-        self.setFixedHeight(86)
-        row = QHBoxLayout(self)
+        sized(self, height=86)
+        row = HBox(self)
         row.setContentsMargins(36, 0, 28, 0)
         row.setSpacing(14)
 
@@ -38,7 +39,7 @@ class Dock(QFrame):
         self.all = Button(style="link", tip="Show the queue", on_click=self.show_queue.emit)
         self.sync = Button("Sync", style="primary", on_click=self._sync)
         self.sync.setLayoutDirection(Qt.LayoutDirection.RightToLeft)  # puts the arrows after the word
-        self.sync.setMinimumWidth(160)  # room for its longest text, so it never changes size
+        sized(self.sync, min_width=160)  # room for its longest text, so it never changes size
         for w in (self.add, self.all, self.sync):
             row.addWidget(w)
         row.insertSpacing(row.indexOf(self.sync), 6)
@@ -55,7 +56,7 @@ class Dock(QFrame):
         self.refresh()
 
     def minimumSizeHint(self):
-        return QSize(600, 86)
+        return QSize(px(600), px(86))
 
     def refresh(self):
         device, running = self.state.device, self.state.engine.running
@@ -87,7 +88,7 @@ class Dock(QFrame):
         self.sync.setText(text)
         self.sync.setEnabled(enabled)
         self.sync.setToolTip(tip)
-        self.sync.setIconSize(QSize(44, 18))
+        self.sync.setIconSize(QSize(px(44), px(18)))
         arrows = text == "Sync"
         self.sync.setIcon(QIcon(icons.arrows(theme.on_accent if enabled else theme.dark_muted)) if arrows else QIcon())
 

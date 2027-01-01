@@ -2,14 +2,16 @@
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLineEdit, QProgressBar, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
+    QFrame, QLineEdit, QProgressBar, QScrollArea, QSizePolicy, QStackedWidget, QWidget,
 )
 
 from core import downloader
 from core.config import format_time
 from core.transfer import item_from_entry
 from ui.pages.base import Page
+from ui.scale import HBox, VBox, sized
 from ui.state import run_async
+from ui.theme import px, theme
 from ui.widgets import SEPARATOR, Button, ElidedLabel, EmptyState, Thumb, clear_layout, label, to_qimage
 
 PAGE_SIZE = 20
@@ -23,19 +25,19 @@ class ResultRow(QFrame):
         super().__init__()
         self.state, self.entry = state, entry
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)  # a few results stay at the top
-        row = QHBoxLayout(self)
+        row = HBox(self)
         row.setContentsMargins(0, 6, 4, 6)
         row.setSpacing(10)
         playlist = entry["is_playlist"]
         self.thumb = Thumb("list-music" if playlist else "music", 144 if big else 112, 81 if big else 63)
         row.addWidget(self.thumb)
-        text = QVBoxLayout()
+        text = VBox()
         text.setSpacing(3)
         text.addStretch(1)
         text.addWidget(ElidedLabel(entry["title"], "name" if big else "strong"))
         about = [entry["artist"], f"{entry['count']} items" if playlist and entry["count"] else
                  "Playlist" if playlist else format_time(entry["duration"])]
-        below = QHBoxLayout()
+        below = HBox()
         below.setSpacing(12)
         below.addWidget(ElidedLabel(SEPARATOR.join(filter(None, about)), "muted"), 1)
         self.there = label(name="good")
@@ -47,7 +49,7 @@ class ResultRow(QFrame):
         for kind, name in (("audio", "Music"), ("video", "Video")):
             tip = f"Save {'the whole playlist' if playlist else 'this'} as {name.lower()}"
             b = self.buttons[kind] = Button(name, style="white", tip=tip, on_click=lambda k=kind: self._add(k))
-            b.setFixedWidth(88)  # the same for every row, so the buttons line up
+            sized(b, width=92)  # the same for every row, so the buttons line up
             b.kind_name = name
             row.addWidget(b)
         if entry["thumb"]:
@@ -83,7 +85,7 @@ class ResultRow(QFrame):
 
 class DiscoverPage(Page):
     def __init__(self, state):
-        super().__init__(state, "Find", "Search YouTube or paste a link")
+        super().__init__(state, "Find", "Search YouTube or paste a link", limit=1100)
         self._search_id = 0
         self._query = ""
         self._limit = PAGE_SIZE
@@ -91,7 +93,7 @@ class DiscoverPage(Page):
         self._shown = 0
 
         self.recent_title = label("Recent searches", "muted")
-        self.recent = QVBoxLayout()
+        self.recent = VBox()
         self.recent.setSpacing(0)
         self.side.addSpacing(14)
         self.side.addWidget(self.recent_title)
@@ -102,11 +104,12 @@ class DiscoverPage(Page):
         self.field.setAccessibleName("Search YouTube")
         self.field.returnPressed.connect(self.search)
         self.go = Button(icon="search", style="insearch", tip="Search", on_click=self.search, color="dark")
-        inside = QHBoxLayout(self.field)
+        inside = HBox(self.field)
         inside.setContentsMargins(0, 0, 9, 0)
         inside.addStretch(1)
         inside.addWidget(self.go)
-        self.field.setTextMargins(0, 0, 44, 0)
+        self._make_room()
+        theme.changed.connect(self._make_room)
         self.body.addWidget(self.field)
         self.busy = QProgressBar(textVisible=False, maximum=0)
         self.busy.setAccessibleName("Searching")
@@ -124,7 +127,7 @@ class DiscoverPage(Page):
 
         self.scroll = QScrollArea(widgetResizable=True)
         holder = QWidget()
-        self.results = QVBoxLayout(holder)
+        self.results = VBox(holder)
         self.results.setContentsMargins(0, 0, 10, 24)
         self.results.setSpacing(0)
         self.results.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -136,6 +139,9 @@ class DiscoverPage(Page):
         state.queue_changed.connect(self._refresh_rows)
         state.library_changed.connect(self._refresh_rows)
         self._show_recent()
+
+    def _make_room(self):
+        self.field.setTextMargins(0, 0, px(44), 0)  # for the button inside the field
 
     def shown(self):
         self.field.setFocus()

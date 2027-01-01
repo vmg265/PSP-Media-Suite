@@ -7,14 +7,14 @@ from PySide6.QtWidgets import QAbstractItemView, QListView, QStyle, QStyledItemD
 from core.config import format_size, format_time
 from core.media_manager import load_cover, read_tags
 from ui.state import run_async
-from ui.theme import font, theme
+from ui.theme import font, px, theme
 from ui.widgets import draw_cover, draw_placeholder, to_qimage
 
 KIND_ICONS = {"audio": "music", "video": "film", "photo": "image"}
 SHAPES = {"audio": 1.0, "video": 0.75, "photo": 0.75}  # height / width of a tile's picture
-COVER_PIXELS = 360
-FRAME = 5  # around a tile's picture, filled when it is selected
-MAX_COVERS = 600
+COVER_PIXELS = 480
+FRAME = 5
+MAX_COVERS = 340
 
 MEDIA = Qt.ItemDataRole.UserRole + 1
 
@@ -147,7 +147,7 @@ class MediaDelegate(QStyledItemDelegate):
 
     @staticmethod
     def _text(painter, rect, text, size=14, color=None, weight=500, align=Qt.AlignmentFlag.AlignLeft):
-        painter.setFont(font(size, weight))
+        painter.setFont(font(px(size), weight))
         painter.setPen(QColor(color or theme.text))
         shown = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
         painter.drawText(rect, align | Qt.AlignmentFlag.AlignVCenter, shown)
@@ -155,33 +155,34 @@ class MediaDelegate(QStyledItemDelegate):
     def _paint_tile(self, painter, box, media, selected, hovered, focused):
         if media.kind == "audio":
             cache.tag(media, self._ready)  # not shown here, but the filter also looks for artists
-        inner = box.adjusted(FRAME, FRAME, -FRAME, 0)
+        frame = px(FRAME)  # around the picture, filled when it is selected
+        inner = box.adjusted(frame, frame, -frame, 0)
         picture = QRect(inner.left(), inner.top(), inner.width(), round(inner.width() * SHAPES[media.kind]))
-        if selected or hovered or focused:  # a frame behind the cover
+        if selected or hovered or focused:
             painter.setPen(QPen(QColor(theme.focus), 2) if focused else Qt.PenStyle.NoPen)
             painter.setBrush(QColor(theme.accent if selected else theme.deep))
-            painter.drawRoundedRect(QRectF(picture).adjusted(-FRAME, -FRAME, FRAME, FRAME), 9, 9)
-        self._picture(painter, picture, media, 4, 34)
-        self._text(painter, QRect(inner.left(), picture.bottom() + FRAME + 3, inner.width(), 22), media.stem, 15, weight=600)
+            painter.drawRoundedRect(QRectF(picture).adjusted(-frame, -frame, frame, frame), px(9), px(9))
+        self._picture(painter, picture, media, px(4), px(34))
+        self._text(painter, QRect(inner.left(), picture.bottom() + px(FRAME + 3), inner.width(), px(22)), media.stem, 15, weight=600)
 
     def _paint_row(self, painter, box, media):
         name, artist, length, size = self._texts(media)
-        h = box.height() - 10
+        h = box.height() - px(10)
         w = h if media.kind == "audio" else round(h * 4 / 3)
-        picture = QRect(box.left() + 8, box.top() + 5, w, h)
-        self._picture(painter, picture, media, 4, 18)
-        right = box.right() - 12
-        size_rect = QRect(right - 74, box.top(), 74, box.height())
-        self._text(painter, size_rect, size, 13, theme.muted, align=Qt.AlignmentFlag.AlignRight)
-        length_rect = size_rect.translated(-70, 0)
-        self._text(painter, length_rect, length, 13, theme.muted, align=Qt.AlignmentFlag.AlignRight)
-        left = picture.right() + 13
+        picture = QRect(box.left() + px(8), box.top() + px(5), w, h)
+        self._picture(painter, picture, media, px(4), px(18))
+        right = box.right() - px(12)
+        size_rect = QRect(right - px(74), box.top(), px(74), box.height())
+        self._text(painter, size_rect, size, 14, theme.muted, align=Qt.AlignmentFlag.AlignRight)
+        length_rect = size_rect.translated(-px(70), 0)
+        self._text(painter, length_rect, length, 14, theme.muted, align=Qt.AlignmentFlag.AlignRight)
+        left = picture.right() + px(13)
         width = length_rect.left() - left
-        if media.kind == "audio" and width > 360:
-            self._text(painter, QRect(left, box.top(), int(width * 0.6) - 16, box.height()), name, 14, weight=600)
-            self._text(painter, QRect(left + int(width * 0.6), box.top(), int(width * 0.4), box.height()), artist, 13, theme.muted)
+        if media.kind == "audio" and width > px(360):
+            self._text(painter, QRect(left, box.top(), int(width * 0.6) - px(16), box.height()), name, 15, weight=600)
+            self._text(painter, QRect(left + int(width * 0.6), box.top(), int(width * 0.4), box.height()), artist, 14, theme.muted)
         else:
-            self._text(painter, QRect(left, box.top(), width, box.height()), name, 14, weight=600)
+            self._text(painter, QRect(left, box.top(), width, box.height()), name, 15, weight=600)
 
 
 class MediaView(QListView):
@@ -202,9 +203,8 @@ class MediaView(QListView):
         self.setMovement(QListView.Movement.Static)
         self.setUniformItemSizes(True)
         self.setMouseTracking(True)
-        self.verticalScrollBar().setSingleStep(28)
         self.doubleClicked.connect(lambda i: self.activated_media.emit(i.data(MEDIA)))
-        theme.changed.connect(self.viewport().update)
+        theme.changed.connect(self._relayout)
         self.set_grid(grid)
 
     def set_grid(self, grid):
@@ -217,14 +217,16 @@ class MediaView(QListView):
     def cell_size(self):
         width = max(200, self.viewport().width())
         if not self.grid:
-            return QSize(width, 52)
-        columns = max(3 if width > 420 and self.kind == "audio" else 2, width // (195 if self.kind == "audio" else 240))
+            return QSize(width, px(52))
+        columns = max(3 if width > 420 and self.kind == "audio" else 2, width // px(195 if self.kind == "audio" else 240))
         cell = (width - 2) // columns
-        return QSize(cell, round((cell - 4 - 2 * FRAME) * SHAPES[self.kind]) + 50)
+        return QSize(cell, round((cell - 4 - 2 * px(FRAME)) * SHAPES[self.kind]) + px(50))
 
     def _relayout(self):
+        self.verticalScrollBar().setSingleStep(px(28))
         self.setGridSize(self.cell_size())
         self.scheduleDelayedItemsLayout()
+        self.viewport().update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

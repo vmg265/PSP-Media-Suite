@@ -1,8 +1,8 @@
 """The window: the words along the top, the current page, and the dock below."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QShortcut
-from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QWidget
 
 from core.config import APP_NAME, get_resource_path
 from ui import theme as theming
@@ -16,7 +16,8 @@ from ui.pages.playlists import PlaylistsPage
 from ui.pages.queue import QueuePage, add_files
 from ui.pages.settings import SettingsPage
 from ui.pages.wireless import WirelessPage
-from ui.theme import theme
+from ui.scale import BASE, VBox, scale_for
+from ui.theme import px, theme
 from ui.widgets import Toast, confirm
 
 
@@ -31,7 +32,7 @@ class DropOverlay(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), QColor(theme.accent))
         p.setPen(QColor(theme.on_accent))
-        p.setFont(theming.font(110, 700, display=True))
+        p.setFont(theming.font(px(110), 700, display=True))
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Drop to add")
 
 
@@ -42,12 +43,18 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QIcon(get_resource_path("Icon.png")))
         self.setMinimumSize(900, 620)
-        self.resize(1320, 820)
+        screen = QApplication.primaryScreen().availableSize()
+        self.resize(*(min(room, max(least, round(room * 0.75))) for room, least in
+                      zip((screen.width(), screen.height()), BASE)))
+        # Redrawing everything at a new size takes a moment, so it waits for the dragging to pause.
+        self._rescale = QTimer(self, singleShot=True, interval=90)
+        self._rescale.timeout.connect(self._follow_size)
+        self._follow_size()
         self.setAcceptDrops(True)
 
         root = QWidget(objectName="root")
         self.setCentralWidget(root)
-        col = QVBoxLayout(root)
+        col = VBox(root)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(0)
         self.nav = Nav()
@@ -92,6 +99,7 @@ class MainWindow(QMainWindow):
 
     def apply_theme(self):
         QApplication.instance().setStyleSheet(theming.stylesheet())
+        self._place()
 
     def go(self, key):
         self.nav.select(key)
@@ -121,9 +129,14 @@ class MainWindow(QMainWindow):
         self.overlay.setGeometry(root.rect())
         self.toast.place()
 
+    def _follow_size(self):
+        theme.set_scale(scale_for(self.width(), self.height()))
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._place()
+        if scale_for(self.width(), self.height()) != theme.scale:
+            self._rescale.start()
 
     # ── Dropping files ──
 

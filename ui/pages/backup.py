@@ -3,13 +3,14 @@
 import os
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QProgressBar
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QProgressBar
 
 from core.backup import SECTIONS, make_plan, run_plan
 from core.config import format_size
 from core.transcoder import Cancelled
 from ui.nav import SettingsLinks
 from ui.pages.base import Page
+from ui.scale import HBox
 from ui.state import run_async
 from ui.widgets import Button, Card, ElidedLabel, confirm, label
 
@@ -30,7 +31,7 @@ class BackupPage(Page):
 
         where = Card()
         where.body.addWidget(label("Backup folder on this computer", "heading"))
-        row = QHBoxLayout()
+        row = HBox()
         self.folder = ElidedLabel(name="muted")
         row.addWidget(self.folder, 1)
         self.choose_button = Button("Choose…", "folder", on_click=self.choose)
@@ -48,13 +49,12 @@ class BackupPage(Page):
             box.toggled.connect(self.refresh)
             self.sections[key] = box
             what.body.addWidget(box)
-        col.addWidget(what)
+        col.addWidget(what, new_column=True)
 
-        buttons = QHBoxLayout()
+        buttons = HBox()
         self.save_button = Button("Back up to computer", "download", "primary", on_click=lambda: self._check(True))
         self.restore_button = Button("Restore to PSP", "upload", on_click=lambda: self._check(False))
         for b in (self.save_button, self.restore_button):
-            b.setMinimumHeight(44)
             buttons.addWidget(b)
         buttons.addStretch(1)
         col.addLayout(buttons)
@@ -62,7 +62,7 @@ class BackupPage(Page):
         self.status = ElidedLabel(name="strong")
         self.bar = QProgressBar(textVisible=False, maximum=1000)
         self.bar.setAccessibleName("Backup progress")
-        line = QHBoxLayout()
+        line = HBox()
         line.addWidget(self.status, 1)
         self.stop_button = Button("Stop", "square", "link", on_click=self._stop)
         line.addWidget(self.stop_button)
@@ -70,7 +70,6 @@ class BackupPage(Page):
         self.status_card.body.addWidget(self.bar)
         self.status_card.hide()
         col.addWidget(self.status_card)
-        col.addStretch(1)
 
         self._progress.connect(self._show_progress)
         state.device_changed.connect(self.refresh)

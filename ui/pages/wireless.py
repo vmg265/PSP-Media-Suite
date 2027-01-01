@@ -3,11 +3,11 @@
 import os
 
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QHBoxLayout
 
 from core.config import get_local_ip
 from ui.nav import SettingsLinks
 from ui.pages.base import Page
+from ui.scale import HBox
 from ui.widgets import Button, Card, label
 
 STEPS = (
@@ -27,7 +27,7 @@ class WirelessPage(Page):
         col.addWidget(label("Search and download straight from the PSP's web browser, without a cable. "
                             "This computer does the converting, so leave the app open.", "muted", wrap=True))
         card = Card(spacing=12)
-        row = QHBoxLayout()
+        row = HBox()
         self.status = label(name="heading", wrap=True)
         row.addWidget(self.status, 1)
         self.toggle = Button(style="primary", on_click=self._toggle)
@@ -50,8 +50,7 @@ class WirelessPage(Page):
             steps.body.addWidget(label(
                 "On a Chromebook: turn on port forwarding for this port in the Linux settings, and use the "
                 "Chromebook's own Wi-Fi address instead of the one above.", "muted", wrap=True))
-        col.addWidget(steps)
-        col.addStretch(1)
+        col.addWidget(steps, new_column=True)
         self.refresh()
 
     def refresh(self, problem=""):

@@ -1,11 +1,11 @@
 """The words along the top: one for each part of the library, Find, and Settings."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QWidget
 
+from ui.scale import HBox, VBox, sized
 from ui.widgets import Button
 
-HEIGHT = 72
 PAGES = {"audio": "Music", "video": "Videos", "photo": "Photos", "playlists": "Playlists", "discover": "Find"}
 # These share the word Settings, and link to each other beside it.
 SETTINGS = {"settings": "General", "backup": "Backup", "wireless": "Wireless", "developer": "Developer"}
@@ -16,8 +16,8 @@ class Nav(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(HEIGHT)
-        row = QHBoxLayout(self)
+        sized(self, height=72)
+        row = HBox(self)
         row.setContentsMargins(22, 18, 22, 0)
         row.setSpacing(2)
         self.items = {}
@@ -46,7 +46,7 @@ class SettingsLinks(QWidget):
     def __init__(self, state, current):
         super().__init__()
         self.state, self.current = state, current
-        col = QVBoxLayout(self)
+        col = VBox(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(2)
         self.items = {}

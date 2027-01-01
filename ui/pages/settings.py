@@ -5,14 +5,15 @@ import time
 import requests
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QHBoxLayout, QPlainTextEdit, QSizePolicy
+from PySide6.QtWidgets import QAbstractButton, QButtonGroup, QCheckBox, QComboBox, QPlainTextEdit, QSizePolicy
 
 from core.config import APP_VERSION
 from core.transcoder import VIDEO_FITS, VIDEO_QUALITIES
 from ui.nav import SettingsLinks
 from ui.pages.base import Page
+from ui.scale import HBox, sized
 from ui.state import run_async
-from ui.theme import COLOURS, ground_colors, theme
+from ui.theme import COLOURS, ground_colors, px, theme
 from ui.widgets import Button, Card, Dialog, label
 
 REPO = "https://github.com/vmg265/PSP-Media-Suite"
@@ -29,9 +30,10 @@ class Swatch(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(COLOURS[key][0])
         self.setAccessibleName(COLOURS[key][0])
+        theme.changed.connect(self.updateGeometry)
 
     def sizeHint(self):
-        return QSize(32, 32)
+        return QSize(px(32), px(32))
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -74,7 +76,7 @@ class SettingsPage(Page):
         col = self.scrolling_column()
 
         look = self._card(col, "Appearance")
-        swatches = QHBoxLayout()
+        swatches = HBox()
         swatches.setSpacing(0)
         self.swatches = QButtonGroup(self)
         for key in COLOURS:
@@ -100,7 +102,7 @@ class SettingsPage(Page):
         self._choice(convert, "Items to prepare at once", "parallel_jobs", {1: "1", 2: "2", 3: "3", 4: "4"})
         convert.addWidget(label("MP3s and videos the PSP can already play are copied as they are.", "small", wrap=True))
 
-        youtube = self._card(col, "YouTube cookies")
+        youtube = self._card(col, "YouTube cookies", new_column=True)
         self._choice(youtube, "Use the sign-in from", "browser", {b: "No browser" if b == "None" else b for b in BROWSERS})
         youtube.addWidget(label("Helps when YouTube asks you to confirm you are not a bot, or for age-restricted videos. "
                                 "The cookies are only sent to YouTube.", "small", wrap=True))
@@ -114,24 +116,23 @@ class SettingsPage(Page):
         about.addWidget(self.version, 0, Qt.AlignmentFlag.AlignLeft)
         for pair in ((("Tips and release notes", self._show_notes), ("Activity log", self.show_log)),
                      (("Support group", lambda: self._open("https://t.me/psp_mediasuite")), ("GitHub", lambda: self._open(REPO)))):
-            links = QHBoxLayout()
+            links = HBox()
             links.setSpacing(22)
             for text, action in pair:
                 links.addWidget(Button(text, style="link", on_click=action))
             links.addStretch(1)
             about.addLayout(links)
-        col.addStretch(1)
 
     @staticmethod
-    def _card(col, title):
+    def _card(col, title, new_column=False):
         card = Card(spacing=12)
         card.body.addWidget(label(title, "heading"))
-        col.addWidget(card)
+        col.addWidget(card, new_column)
         return card.body
 
     @staticmethod
     def _row(body, text, control):
-        row = QHBoxLayout()
+        row = HBox()
         row.setSpacing(14)
         row.addWidget(label(text, wrap=True), 1)
         row.addWidget(control, 1)
@@ -139,8 +140,7 @@ class SettingsPage(Page):
 
     def _choice(self, body, text, setting, options):
         box = QComboBox()
-        box.setMinimumWidth(250)
-        box.setMaximumWidth(270)
+        sized(box, min_width=264, max_width=290)
         box.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)  # all the same width
         box.setAccessibleName(text)
         for value, name in options.items():
@@ -179,7 +179,7 @@ class SettingsPage(Page):
         d = Dialog(self, title, 640)
         d.body.addWidget(label(title, "heading"))
         box = QPlainTextEdit(text, readOnly=True)
-        box.setMinimumHeight(380)
+        sized(box, min_height=380)
         d.body.addWidget(box)
         d.add_buttons("Close", cancel=None)
         return d, box
