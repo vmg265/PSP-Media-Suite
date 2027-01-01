@@ -1,0 +1,40 @@
+name: yt-dlp Release
+
+# Every Monday: if yt-dlp has a new version, release what is on main with it as the next patch version
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say what would happen
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: ytdlp-release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Release if yt-dlp Changed
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: .github/scripts/ytdlp-release.sh
+
+      # GitHub switches schedules off after 60 days without commits. Enabling it again restarts that count.
+      - name: Keep the Schedule On
+        if: github.event_name == 'schedule'
+        run: gh workflow enable ytdlp-release.yml
