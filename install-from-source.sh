@@ -42,11 +42,18 @@ python3 -m venv "$here/.venv"
 
 mkdir -p "$apps" "$icons"
 cp "$here/Icon.png" "$icons/psp-media-suite-v2.png"
+# ChromeOS stretches X11 windows to fit the screen's scale, which blurs them. Wayland ones stay sharp.
+if [ -d /opt/google/cros-containers ]; then
+    platforms="wayland;xcb"
+else
+    platforms="xcb;wayland"
+fi
 # The PATH is for Deno, which YouTube downloads need and which lives beside Python.
 cat > "$here/.venv/bin/psp-media-suite" <<LAUNCHER
 #!/bin/bash
 export PATH="$here/.venv/bin:\$PATH"
-export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-xcb;wayland}"
+export QT_QPA_PLATFORM="\${QT_QPA_PLATFORM:-$platforms}"
+export PSPMS_MENU_ENTRY=psp-media-suite-v2
 exec "$here/.venv/bin/python" "$here/app.py" "\$@"
 LAUNCHER
 chmod +x "$here/.venv/bin/psp-media-suite"
@@ -57,12 +64,18 @@ Name=PSP Media Suite 2
 Comment=Copy music, videos and photos to your PSP
 Exec="$here/.venv/bin/psp-media-suite"
 Icon=psp-media-suite-v2
-StartupWMClass=psp-media-suite
+StartupWMClass=psp-media-suite-v2
 Terminal=false
 Categories=AudioVideo;Utility;
 DESKTOP
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$apps" || true; fi
 
 echo
+version="$(git -C "$here" log -1 --format='%cd' --date=format:'%-d %B, %H:%M' 2>/dev/null || true)"
+branch="$(git -C "$here" branch --show-current 2>/dev/null || true)"
+echo "Installed from: ${branch:-this folder}${version:+, last changed $version}"
+if [ -e "$apps/psp-media-suite.desktop" ]; then
+    echo "The older \"PSP Media Suite\" is still installed too. The new one has a 2 in its name."
+fi
 echo "Done. Open \"PSP Media Suite 2\" from your app menu, or run:"
 echo "  $here/.venv/bin/psp-media-suite"

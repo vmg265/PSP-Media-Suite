@@ -25,7 +25,8 @@ def main():
     restore_library_path()
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
-    app.setDesktopFileName("psp-media-suite")
+    # The name of our menu entry. The desktop uses it to tell this window from an older version's.
+    app.setDesktopFileName(os.environ.get("PSPMS_MENU_ENTRY", "psp-media-suite"))
     app.setStyle("Fusion")  # the same on every system, so the style sheet looks right everywhere
 
     from ui.main_window import MainWindow
